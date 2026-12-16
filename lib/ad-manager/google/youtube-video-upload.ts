@@ -61,23 +61,16 @@ function getGoogleAdsHeaders(
   configuredLoginCustomerId?: string | null,
 ): Headers {
   const headers = new Headers();
-
   headers.set("Authorization", `Bearer ${accessToken}`);
-  headers.set(
-    "developer-token",
-    process.env.GOOGLE_ADS_DEVELOPER_TOKEN ?? "",
-  );
   headers.set("Content-Type", "application/json");
 
   const loginCustomerId = configuredLoginCustomerId?.trim();
-
   if (loginCustomerId) {
     headers.set(
       "login-customer-id",
       normalizeCustomerId(loginCustomerId),
     );
   }
-
   return headers;
 }
 async function readResponseBody(response: Response): Promise<string> {

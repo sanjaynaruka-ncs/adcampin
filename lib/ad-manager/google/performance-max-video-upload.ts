@@ -25,12 +25,6 @@ export async function uploadPerformanceMaxVideo(
     throw new Error("The video file is empty.");
   }
 
-  const developerToken = process.env.GOOGLE_ADS_DEVELOPER_TOKEN?.trim();
-
-  if (!developerToken) {
-    throw new Error("GOOGLE_ADS_DEVELOPER_TOKEN is not configured.");
-  }
-
   const configuredLoginCustomerId = loginCustomerId?.trim();
 
   const normalizedLoginCustomerId =
@@ -46,7 +40,6 @@ export async function uploadPerformanceMaxVideo(
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     "Content-Type": "application/json",
-    "developer-token": developerToken,
     "X-Goog-Upload-Protocol": "resumable",
     "X-Goog-Upload-Command": "start",
     "X-Goog-Upload-Header-Content-Length": String(videoBytes.length),
@@ -110,7 +103,6 @@ export async function uploadPerformanceMaxVideo(
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/octet-stream",
-      "developer-token": developerToken,
       ...(normalizedLoginCustomerId
         ? {
             "login-customer-id": normalizedLoginCustomerId,

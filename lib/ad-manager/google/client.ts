@@ -117,10 +117,6 @@ export function buildGoogleAdsHeaders(
 
   headers.set("Authorization", `Bearer ${accessToken}`);
   headers.set("Content-Type", "application/json");
-  headers.set(
-    "developer-token",
-    getRequiredEnv("GOOGLE_ADS_DEVELOPER_TOKEN"),
-  );
 
   const loginCustomerId = explicitLoginCustomerId?.trim() || null;
   if (process.env.NODE_ENV === "development") {
