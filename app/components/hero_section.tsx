@@ -47,7 +47,7 @@ export default function HeroSection() {
 
             <a
               href="/pricing"
-              className="rounded-xl border border-slate-600 bg-white/5 px-8 py-4 font-semibold text-white transition hover:border-blue-400 hover:bg-white/10"
+              className="rounded-xl border border-slate-300 bg-white px-8 py-4 font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-white/5 dark:text-white dark:hover:border-blue-400 dark:hover:bg-white/10"
             >
               Explore Pricing
             </a>
