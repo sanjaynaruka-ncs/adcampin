@@ -12,7 +12,7 @@ export async function POST() {
 
     return NextResponse.json({ success: true });
 
-  } catch (err) {
+  } catch {
     return NextResponse.json({ error: "Deploy error" });
   }
 }

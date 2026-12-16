@@ -1,330 +1,423 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { supabase } from "../../lib/supabase";
 import Link from "next/link";
+import type { User } from "@supabase/supabase-js";
+
+import { useHomepageVideo } from "../hooks/useHomepageVideo";
+import { supabase } from "../../lib/supabase";
+import { PRICING } from "../../lib/pricing";
+
+const PLANS = [
+  {
+    key: "starter",
+    name: "Starter",
+    monthly: PRICING.starter.monthly,
+    yearly: PRICING.starter.yearly,
+    credits: 2000,
+    description: "For individuals and small businesses getting started.",
+    color: "blue",
+    popular: false,
+  },
+  {
+    key: "growth",
+    name: "Growth",
+    monthly: PRICING.growth.monthly,
+    yearly: PRICING.growth.yearly,
+    credits: 8000,
+    description: "For growing businesses scaling their AI-powered marketing.",
+    color: "green",
+    popular: true,
+  },
+  {
+    key: "pro",
+    name: "Pro",
+    monthly: PRICING.pro.monthly,
+    yearly: PRICING.pro.yearly,
+    credits: 18000,
+    description: "For businesses with higher AI usage requirements.",
+    color: "purple",
+    popular: false,
+  },
+] as const;
+
+function formatINR(value: number): string {
+  return `₹${value.toLocaleString("en-IN")}`;
+}
+
+function formatCreditCost(price: number, credits: number): string {
+  return `₹${(price / credits).toFixed(2)}`;
+}
 
 export default function PricingPreviewSection() {
-  const router = useRouter();
+  const {
+    videoRef,
+    isPlaying,
+    setIsPlaying,
+    soundEnabled,
+    togglePlayback,
+    toggleSound,
+  } = useHomepageVideo();
 
-  const [user, setUser] = useState<any>(null);
-  const [plan, setPlan] = useState<string | null>(null);
   const [yearly, setYearly] = useState(false);
-
-  const proBase = 2499;
-  const businessBase = 7999;
-
-  const proPrice = yearly ? Math.round(proBase * 0.8) : proBase;
-  const businessPrice = yearly
-    ? Math.round(businessBase * 0.8)
-    : businessBase;
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
-    async function loadUser() {
-      const { data } = await supabase.auth.getUser();
+    let mounted = true;
 
-      if (!data?.user) {
-        setUser(null);
-        setPlan(null);
-        return;
-      }
+    async function checkUser() {
+      try {
+        const { data } = await supabase.auth.getUser();
 
-      setUser(data.user);
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("plan")
-        .eq("id", data.user.id)
-        .single();
-
-      if (profile?.plan) {
-        setPlan(profile.plan);
+        if (mounted) {
+          setUser(data?.user ?? null);
+        }
+      } catch (error) {
+        console.error("Unable to check authenticated user:", error);
+      } finally {
+        if (mounted) {
+          setAuthLoading(false);
+        }
       }
     }
 
-    loadUser();
+    checkUser();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  function goSignup() {
-    router.push("/signup");
-  }
-
-  function getPlanButton(
+  function getCheckoutUrl(
     planName: string,
-    signupLabel: string,
-    checkoutLabel: string,
     price: number,
-    color: "blue" | "purple"
-  ) {
-    if (!user) {
-      return (
-        <button
-          onClick={goSignup}
-          className={`w-full ${
-            color === "blue" ? "bg-blue-600 hover:bg-blue-700" : "bg-purple-600 hover:bg-purple-700"
-          } text-white py-3 rounded-lg transition`}
-        >
-          {signupLabel}
-        </button>
-      );
-    }
-
-    if (plan === planName.toLowerCase()) {
-      return (
-        <button
-          disabled
-          className="w-full bg-gray-700 text-gray-300 py-3 rounded-lg cursor-not-allowed"
-        >
-          Current Plan
-        </button>
-      );
-    }
-
-    return (
-      <Link
-        href={`/checkout?plan=${planName}&price=${price}&billing=${
-          yearly ? "yearly" : "monthly"
-        }`}
-        className={`block w-full text-center ${
-          color === "blue"
-            ? "bg-blue-600 hover:bg-blue-700"
-            : "bg-purple-600 hover:bg-purple-700"
-        } text-white py-3 rounded-lg transition`}
-      >
-        {checkoutLabel}
-      </Link>
-    );
+  ): string {
+    return `/checkout?plan=${encodeURIComponent(
+      planName,
+    )}&price=${price}&billing=${yearly ? "yearly" : "monthly"}`;
   }
+
+  const colorClasses = {
+    blue: "border-blue-200 dark:border-blue-900",
+    green: "border-blue-600 dark:border-blue-500",
+    purple: "border-purple-200 dark:border-purple-900",
+  };
+
+  const buttonClasses = {
+    blue: "bg-blue-600 hover:bg-blue-700",
+    green: "bg-blue-600 hover:bg-blue-700",
+    purple: "bg-purple-600 hover:bg-purple-700",
+  };
 
   return (
-    <section className="py-24 bg-gradient-to-b from-[#0f172a] to-[#0b1a33] text-white">
-      <div className="max-w-6xl mx-auto px-6">
+    <section
+      id="pricing"
+      className="bg-gray-50 py-20 text-gray-900 transition-colors dark:bg-[#0b1220] dark:text-white md:py-24"
+    >
+      <div className="mx-auto max-w-7xl px-6">
+        {/* Section introduction and explainer video */}
+        <div className="mb-14 flex flex-col items-center gap-10 lg:flex-row lg:justify-between">
+          <div className="relative h-64 w-64 shrink-0 overflow-hidden rounded-full bg-gray-200 shadow-xl ring-4 ring-blue-100 dark:bg-gray-800 dark:ring-blue-500/20 md:h-72 md:w-72">
+            <video
+              ref={videoRef}
+              src="/videos/pricing.mp4"
+              className="h-full w-full object-cover"
+              playsInline
+              preload="auto"
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onEnded={() => setIsPlaying(false)}
+            />
 
-        <h2 className="text-4xl md:text-5xl font-bold text-center mb-4">
-          Smarter Ad Campaigns. Simple Pricing.
-        </h2>
-
-        <p className="text-center text-gray-400 mb-8">
-          Generate ads, landing pages, and creatives with AI in seconds.
-        </p>
-
-        {/* BILLING TOGGLE */}
-        <div className="flex justify-center mb-10">
-          <div className="bg-slate-800 border border-slate-700 rounded-full flex p-1">
-
-            <button
-              onClick={() => setYearly(false)}
-              className={`px-6 py-2 rounded-full text-sm ${
-                !yearly
-                  ? "bg-blue-600 text-white"
-                  : "text-gray-400"
-              }`}
-            >
-              Monthly
-            </button>
-
-            <button
-              onClick={() => setYearly(true)}
-              className={`px-6 py-2 rounded-full text-sm ${
-                yearly
-                  ? "bg-blue-600 text-white"
-                  : "text-gray-400"
-              }`}
-            >
-              Yearly (Save 20%)
-            </button>
-
-          </div>
-        </div>
-
-        {/* VALUE BANNER */}
-        <div className="flex justify-center mb-12">
-          <div className="bg-blue-500/10 text-blue-400 px-6 py-2 rounded-full text-sm">
-            ⚡ Generate complete ad campaigns in under 60 seconds with AI
-          </div>
-        </div>
-
-        {/* PRICING GRID */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-
-          {/* FREE */}
-          <div className="bg-slate-800/50 backdrop-blur p-8 rounded-xl shadow border border-slate-700 flex flex-col h-full opacity-80">
-
-            <h3 className="text-xl font-semibold text-white mb-4">
-              Free
-            </h3>
-
-            <p className="text-4xl font-bold text-white mb-6">
-              ₹0
-            </p>
-
-            <ul className="text-gray-300 space-y-3 mb-8 flex-grow">
-              <li>3 Campaigns</li>
-              <li>50 AI Credits</li>
-              <li>AI Ad Generator</li>
-              <li>Basic Campaign Strategy</li>
-              <li>Campaign Score Breakdown</li>
-              <li>Ad Variations Generator</li>
-              <li className="text-gray-500">
-                🔒 Landing Page Generator (Pro)
-              </li>
-              <li className="text-gray-500">
-                🔒 Image Variations Generator (Pro)
-              </li>
-              <li className="text-gray-500">
-                🔒 AI Campaign Optimization (Pro)
-              </li>
-            </ul>
-
-            <div className="mt-auto">
+            <div className="absolute inset-0 flex items-end justify-center gap-3 bg-gradient-to-t from-black/50 via-transparent to-transparent pb-5">
               <button
-                disabled={!!user}
-                onClick={!user ? goSignup : undefined}
-                className="w-full bg-slate-700 text-white py-3 rounded-lg"
+                type="button"
+                onClick={togglePlayback}
+                aria-label={isPlaying ? "Pause video" : "Play video"}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-lg transition hover:scale-105"
               >
-                {user ? "Current Plan" : "Get Started"}
+                {isPlaying ? (
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5 fill-current"
+                    aria-hidden="true"
+                  >
+                    <path d="M7 5h4v14H7zM15 5h4v14h-4z" />
+                  </svg>
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5 fill-current"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSound}
+                aria-label={soundEnabled ? "Mute video" : "Enable video sound"}
+                aria-pressed={soundEnabled}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-lg transition hover:scale-105"
+              >
+                {soundEnabled ? (
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5 fill-none stroke-current"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M11 5 6 9H3v6h3l5 4z" />
+                    <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                    <path d="M19 5a10 10 0 0 1 0 14" />
+                  </svg>
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5 fill-none stroke-current"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M11 5 6 9H3v6h3l5 4z" />
+                    <path d="m17 9 5 6m0-6-5 6" />
+                  </svg>
+                )}
               </button>
             </div>
-
           </div>
 
-          {/* PRO */}
-          <div className="bg-slate-800/70 backdrop-blur p-8 rounded-xl shadow-lg border-2 border-blue-600 relative flex flex-col h-full">
-
-            <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-sm px-4 py-1 rounded-full">
-              ⭐ Most Popular
-            </span>
-
-            <h3 className="text-xl font-semibold text-white mb-4">
-              Pro
-            </h3>
-
-            <p className="text-4xl font-bold text-white mb-1">
-              ₹{proPrice}
-              <span className="text-lg text-gray-400">
-                {" "} / month
-              </span>
+          <div className="max-w-2xl flex-1 text-center lg:text-left">
+            <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">
+              Simple. Transparent. Flexible.
             </p>
 
-            <p className="text-xs text-gray-400 mb-2">
-              + applicable taxes
+            <h2 className="mb-5 text-4xl font-bold tracking-tight md:text-5xl">
+              Simple, Transparent Pricing
+            </h2>
+
+            <p className="mb-8 text-lg text-gray-600 dark:text-gray-400">
+              Choose the right plan for your business. Scale your AI usage
+              as you grow.
             </p>
 
-            <p className="text-sm text-green-400 mb-6">
-              Best for growing businesses
-            </p>
+            <div className="flex justify-center lg:justify-start">
+              <div className="flex items-center gap-4 rounded-full border border-gray-200 bg-white px-5 py-3 shadow-sm dark:border-gray-700 dark:bg-gray-900">
+                <span
+                  className={`text-sm font-medium ${
+                    !yearly
+                      ? "text-gray-900 dark:text-white"
+                      : "text-gray-500"
+                  }`}
+                >
+                  Monthly
+                </span>
 
-            <ul className="text-gray-300 space-y-3 mb-8 flex-grow">
-              <li>50 Campaigns per month</li>
-              <li>500 AI Credits / month</li>
-              <li>🚀 AI Campaign Optimization</li>
-              <li>🎯 Landing Page Generator</li>
-              <li>🖼 Image Variations Generator</li>
-              <li>Ad Variations Generator</li>
-              <li>Campaign Score Breakdown</li>
-              <li>Export to Meta / Google / LinkedIn</li>
-              <li>Priority AI Processing</li>
-            </ul>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={yearly}
+                  aria-label="Toggle yearly billing"
+                  onClick={() => setYearly((current) => !current)}
+                  className={`relative h-7 w-14 shrink-0 rounded-full transition-colors ${
+                    yearly
+                      ? "bg-blue-600"
+                      : "bg-gray-300 dark:bg-gray-700"
+                  }`}
+                >
+                  <span
+                    className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                      yearly ? "translate-x-7" : "translate-x-0"
+                    }`}
+                  />
+                </button>
 
-            <div className="mt-auto">
-              {getPlanButton(
-                "Pro",
-                "Start With Pro",
-                "Activate Pro",
-                proPrice,
-                "blue"
-              )}
+                <span
+                  className={`text-sm font-medium ${
+                    yearly
+                      ? "text-gray-900 dark:text-white"
+                      : "text-gray-500"
+                  }`}
+                >
+                  Yearly
+                </span>
+
+                <span className="whitespace-nowrap rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700 dark:bg-green-500/10 dark:text-green-400">
+                  Save 20%
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Pricing cards */}
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {PLANS.map((plan) => {
+            const displayPrice = yearly ? plan.yearly : plan.monthly;
+            const checkoutPrice = yearly
+              ? plan.yearly * 12
+              : plan.monthly;
+
+            const creditCost = formatCreditCost(
+              displayPrice,
+              plan.credits,
+            );
+
+            return (
+              <div
+                key={plan.key}
+                className={`relative flex flex-col rounded-2xl border bg-white p-7 shadow-sm dark:bg-gray-900/70 ${
+                  colorClasses[plan.color]
+                } ${
+                  plan.popular ? "border-2 shadow-lg" : ""
+                }`}
+              >
+                {plan.popular && (
+                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-blue-600 px-4 py-1 text-xs font-semibold text-white">
+                    Most Popular
+                  </span>
+                )}
+
+                <div>
+                  <h3 className="mb-4 text-xl font-semibold">
+                    {plan.name}
+                  </h3>
+
+                  <p className="text-4xl font-bold tracking-tight">
+                    {formatINR(displayPrice)}
+                  </p>
+
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    / month
+                  </p>
+
+                  {yearly && (
+                    <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                      {formatINR(checkoutPrice)} billed annually
+                    </p>
+                  )}
+
+                  <p className="mt-5 min-h-12 text-sm text-gray-600 dark:text-gray-400">
+                    {plan.description}
+                  </p>
+
+                  <div className="mt-6 rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
+                    <p className="text-2xl font-bold">
+                      {plan.credits.toLocaleString("en-IN")}
+                    </p>
+
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      AI credits per month
+                    </p>
+
+                    <div className="mt-3 border-t border-gray-200 pt-3 dark:border-gray-700">
+                      <p className="text-sm font-semibold text-blue-600 dark:text-blue-400">
+                        {creditCost} per credit
+                      </p>
+
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Effective cost per AI credit
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-auto pt-7">
+                  {authLoading ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full cursor-not-allowed rounded-lg bg-gray-300 py-3 font-medium text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                    >
+                      Checking account...
+                    </button>
+                  ) : (
+                    <Link
+                      href={getCheckoutUrl(
+                        plan.name,
+                        checkoutPrice,
+                      )}
+                      className={`block w-full rounded-lg py-3 text-center font-medium text-white transition ${
+                        buttonClasses[plan.color]
+                      }`}
+                    >
+                      {user ? `Choose ${plan.name}` : `Get ${plan.name}`}
+                    </Link>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Custom plan */}
+          <div className="flex flex-col rounded-2xl border border-amber-300 bg-white p-7 shadow-sm dark:border-amber-400/30 dark:bg-gray-900/70">
+            <div>
+              <h3 className="mb-4 text-xl font-semibold">Custom</h3>
+
+              <p className="text-3xl font-bold">Let&apos;s talk</p>
+
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Tailored pricing
+              </p>
+
+              <p className="mt-5 min-h-12 text-sm text-gray-600 dark:text-gray-400">
+                For businesses with specific or higher-volume requirements.
+              </p>
+
+              <div className="mt-6 rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
+                <p className="text-lg font-semibold">
+                  Built around your needs
+                </p>
+
+                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  Flexible credit allocation and custom solutions.
+                </p>
+              </div>
             </div>
 
-          </div>
-
-          {/* BUSINESS */}
-          <div className="bg-slate-800/60 backdrop-blur p-8 rounded-xl shadow border border-slate-700 flex flex-col h-full">
-
-            <h3 className="text-xl font-semibold text-white mb-4">
-              Business
-            </h3>
-
-            <p className="text-4xl font-bold text-white mb-1">
-              ₹{businessPrice}
-              <span className="text-lg text-gray-400">
-                {" "} / month
-              </span>
-            </p>
-
-            <p className="text-xs text-gray-400 mb-2">
-              + applicable taxes
-            </p>
-
-            <p className="text-sm text-purple-400 mb-6">
-              Ideal for teams & agencies
-            </p>
-
-            <ul className="text-gray-300 space-y-3 mb-8 flex-grow">
-              <li>250 Campaigns per month</li>
-              <li>3000 AI Credits / month</li>
-              <li>Advanced AI Optimization</li>
-              <li>Ad Variations Generator</li>
-              <li>Landing Page Generator</li>
-              <li>Image Variations Generator</li>
-              <li>Bulk Campaign Generation</li>
-              <li>Team Collaboration Workspace</li>
-              <li>Export to Meta / Google / LinkedIn</li>
-              <li>Priority Feature Access</li>
-              <li>Fastest AI Processing</li>
-            </ul>
-
-            <div className="mt-auto">
-              {getPlanButton(
-                "Business",
-                "Start With Business",
-                "Activate Business",
-                businessPrice,
-                "purple"
-              )}
-            </div>
-
-          </div>
-
-          {/* ENTERPRISE */}
-          <div className="bg-slate-800/60 backdrop-blur p-8 rounded-xl shadow border border-amber-400/30 flex flex-col h-full">
-
-            <h3 className="text-xl font-semibold text-white mb-4">
-              Enterprise
-            </h3>
-
-            <p className="text-4xl font-bold text-white mb-6">
-              Custom
-            </p>
-
-            <ul className="text-gray-300 space-y-3 mb-8 flex-grow">
-              <li>Custom solutions for large organizations</li>
-              <li>Advanced security & compliance</li>
-              <li>Flexible AI usage and pricing</li>
-              <li>Dedicated infrastructure</li>
-              <li>Custom integrations & APIs</li>
-              <li>Priority support & onboarding</li>
-              <li>AI strategy consultation</li>
-            </ul>
-
-            <div className="mt-auto">
+            <div className="mt-auto pt-7">
               <a
-                href="mailto:sales@adcampin.com?subject=Enterprise Plan Inquiry"
-                className="block w-full text-center bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition"
+                href="mailto:sales@adcampin.com?subject=Custom%20Plan%20Inquiry"
+                className="block w-full rounded-lg bg-gray-900 py-3 text-center font-medium text-white transition hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
               >
                 Contact Sales
               </a>
             </div>
-
           </div>
-
         </div>
 
-        <p className="text-center text-xs text-gray-500 mt-10">
-          AI features use between 2–5 credits depending on the generation type.
-        </p>
+        {/* Pricing notes */}
+        <div className="mx-auto mt-10 max-w-3xl space-y-2 text-center text-xs text-gray-500 dark:text-gray-400">
+          <p>
+            All prices are exclusive of applicable taxes. 18% GST applies
+            to Indian customers.
+          </p>
 
+          <p>
+            Annual plans are billed upfront. Credits are granted monthly
+            during the subscription period. Unused credits do not roll over.
+          </p>
+
+          <p>
+            Effective cost per credit is calculated using the plan price
+            divided by its monthly credit allocation.
+          </p>
+        </div>
+
+        <div className="mt-10 text-center">
+          <Link
+            href="/pricing"
+            className="text-lg font-semibold text-blue-600 hover:underline dark:text-blue-400"
+          >
+            View full pricing details →
+          </Link>
+        </div>
       </div>
     </section>
   );

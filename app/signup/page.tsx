@@ -1,40 +1,42 @@
+
 "use client";
 
-import { useState, Suspense } from "react";
-import { supabase } from "../../lib/supabase";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
 import Navbar from "../components/navbar";
-import { useSearchParams } from "next/navigation";
-import Image from "next/image";
+import { supabaseBrowser } from "../../lib/supabase-browser";
 
-function SignupContent() {
+export default function Signup() {
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [message, setMessage] = useState("");
+  const router = useRouter();
 
-  const searchParams = useSearchParams();
+  function getRedirectPath() {
+    const requestedNext = new URLSearchParams(window.location.search).get("next");
 
-  const platform = searchParams.get("platform") || "facebook";
-  const industry = searchParams.get("industry") || "dentists";
+    return requestedNext &&
+      requestedNext.startsWith("/") &&
+      !requestedNext.startsWith("//")
+      ? requestedNext
+      : "/dashboard";
+  }
 
-  async function handleSignup() {
+  const [message, setMessage] = useState("");  const [googleLoading, setGoogleLoading] = useState(false);
 
-    if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
-      return;
-    }
+  async function handleGoogleSignup() {
+    setMessage("");
+    setGoogleLoading(true);
 
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
+    const { error } = await supabaseBrowser.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(getRedirectPath())}`,
+      },
     });
 
     if (error) {
       setMessage(error.message);
-    } else {
-      setMessage("Signup successful! Check your email.");
+      setGoogleLoading(false);
     }
   }
 
@@ -42,157 +44,70 @@ function SignupContent() {
     <>
       <Navbar />
 
-      <main className="min-h-screen bg-gradient-to-b from-[#0f172a] to-[#0b1a33] p-6 flex flex-col items-center justify-center">
+      <main className="min-h-screen bg-slate-50 px-6 py-16 text-slate-950 dark:bg-[#080b12] dark:text-white">
+        <div className="mx-auto max-w-xl">
+          <div className="mb-8 text-center">
+            <div className="mb-4 inline-flex rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
+              Start with AdCampin
+            </div>
 
-        {/* HEADLINE */}
+            <h1 className="text-4xl font-bold tracking-tight">
+              Create your AdCampin account
+            </h1>
 
-        <div className="text-center max-w-3xl mb-10">
-
-          <h1 className="text-4xl font-bold text-white mb-4">
-            Create High-Converting Ads in Seconds
-          </h1>
-
-          <p className="text-gray-300">
-            Generate ad copy, targeting strategy, campaign structure and optimization
-            instantly with AI using AdCampin.
-          </p>
-
-        </div>
-
-
-        {/* BENEFITS */}
-
-        <div className="text-gray-300 text-sm mb-10 text-center space-y-2">
-
-          <p>✔ Generate complete advertising campaigns instantly</p>
-          <p>✔ Works for Facebook, Google, Instagram & LinkedIn</p>
-          <p>✔ Built for marketers, agencies and startups</p>
-
-        </div>
-
-
-        {/* AI CAMPAIGN PREVIEW */}
-
-        <div className="w-full max-w-4xl mb-12">
-
-          <Image
-            src="/ai-campaign-preview.webp"
-            alt="AI Generated Advertising Campaign Preview"
-            width={1200}
-            height={675}
-            sizes="(max-width: 768px) 100vw, 900px"
-            className="w-full h-auto rounded-xl border border-slate-700 shadow-lg"
-            priority
-          />
-
-        </div>
-
-
-        {/* SIGNUP FORM */}
-
-        <div className="w-full max-w-md bg-slate-800/60 backdrop-blur p-8 rounded-xl shadow border border-slate-700">
-
-          <h2 className="text-2xl font-bold mb-8 text-white text-center">
-            Create Account
-          </h2>
-
-
-          {/* Full Name */}
-
-          <div className="mb-5">
-            <label className="block text-gray-300 mb-2">
-              Full Name
-            </label>
-
-            <input
-              type="text"
-              placeholder="John Doe"
-              className="w-full bg-[#0f172a] border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-
-
-          {/* Email */}
-
-          <div className="mb-5">
-            <label className="block text-gray-300 mb-2">
-              Email
-            </label>
-
-            <input
-              type="email"
-              placeholder="you@example.com"
-              className="w-full bg-[#0f172a] border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-
-
-          {/* Password */}
-
-          <div className="mb-5">
-            <label className="block text-gray-300 mb-2">
-              Password
-            </label>
-
-            <input
-              type="password"
-              placeholder="Enter password"
-              className="w-full bg-[#0f172a] border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-
-
-          {/* Confirm Password */}
-
-          <div className="mb-6">
-            <label className="block text-gray-300 mb-2">
-              Confirm Password
-            </label>
-
-            <input
-              type="password"
-              placeholder="Confirm password"
-              className="w-full bg-[#0f172a] border border-slate-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-          </div>
-
-
-          <button
-            onClick={handleSignup}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition"
-          >
-            Sign Up
-          </button>
-
-          <p className="text-xs text-gray-400 text-center mt-3">
-            No credit card required
-          </p>
-
-          {message && (
-            <p className="mt-4 text-sm text-gray-300 text-center">
-              {message}
+            <p className="mt-4 text-slate-600 dark:text-slate-300">
+              Create your account securely with Google.
+              After signup, connect the Google Ads account you want
+              AdCampin to manage.
             </p>
-          )}
+          </div>
 
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={handleGoogleSignup}
+              disabled={googleLoading}
+              className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-5 py-3.5 font-semibold text-slate-900 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:hover:bg-slate-800"
+            >
+              <span className="text-lg font-bold">G</span>
+              {googleLoading
+                ? "Connecting to Google..."
+                : "Continue with Google"}
+            </button>
+
+            {message && (
+              <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+                {message}
+              </div>
+            )}
+
+            <div className="mt-7 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
+              <strong>Next step:</strong> after signing in, connect
+              your Google Ads account and select the advertising
+              accounts you want AdCampin to manage.
+            </div>
+
+            <p className="mt-7 text-center text-sm text-slate-500 dark:text-slate-400">
+              Already have an account?{" "}
+              <button
+                type="button"
+              onClick={() => {
+                const redirectPath = getRedirectPath();
+
+                router.push(
+                  redirectPath === "/dashboard"
+                    ? "/login"
+                    : `/login?next=${encodeURIComponent(redirectPath)}`,
+                );
+              }}
+                className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Login
+              </button>
+            </p>
+          </div>
         </div>
-
       </main>
     </>
-  );
-}
-
-export default function Signup() {
-  return (
-    <Suspense fallback={<div className="text-white p-10">Loading...</div>}>
-      <SignupContent />
-    </Suspense>
   );
 }

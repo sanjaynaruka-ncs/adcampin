@@ -1,6 +1,6 @@
-const fs = require("fs");
-const path = require("path");
-const ts = require("typescript");
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
 
 const ROOT = path.join(process.cwd(), "app/blog");
 
@@ -43,18 +43,6 @@ function getStringValue(initializer) {
     if (ts.isStringLiteral(initializer.expression)) {
       return initializer.expression.text;
     }
-  }
-
-  return null;
-}
-
-function getTagName(node) {
-  if (ts.isJsxElement(node)) {
-    return node.openingElement.tagName.getText();
-  }
-
-  if (ts.isJsxSelfClosingElement(node)) {
-    return node.tagName.getText();
   }
 
   return null;

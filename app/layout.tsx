@@ -1,29 +1,18 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
-import Link from "next/link";
+import { getSupabaseServerClient } from "@/lib/supabase-server";
 import Script from "next/script";
 import "./globals.css";
-
-import Footer from "@/app/components/Footer";
+import ConditionalFooter from "@/app/components/ConditionalFooter";
+import { ThemeProvider } from "@/app/components/theme-provider";
+import SalesChatWidget from "@/app/components/SalesChatWidget";
+import SupportChatWidget from "@/app/components/SupportChatWidget";
+import ScrollToTop from "@/app/components/ScrollToTop";
 
 /**
  * ============================================================================
  * GLOBAL SEO + INDEXING CONFIG
- * ============================================================================
- *
- * PURPOSE:
- * - Fix duplicate indexing signals
- * - Improve canonical consistency
- * - Improve crawl understanding
- * - Strengthen metadata quality sitewide
- * - Keep all existing features fully intact
- *
- * IMPORTANT:
- * - No routing changes
- * - No UI changes
- * - No feature removals
- * - Analytics fully preserved
- * - Existing blog discovery preserved
  * ============================================================================
  */
 
@@ -39,27 +28,21 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
 
   title: {
-    default: "AdCampin — AI Ad Generator for High-Converting Ads",
+    default: "AdCampin — AI Ad Manager",
     template: "%s | AdCampin",
   },
 
   description:
-    "Generate high-converting Facebook, Google, Instagram and LinkedIn ads using AI. Create ad copy, targeting strategies and optimized campaigns in seconds with AdCampin.",
+    "AdCampin is an AI Ad Manager that helps analyze, optimize and manage advertising campaigns across major advertising platforms.",
 
   keywords: [
-    "AI ad generator",
-    "Facebook ads AI",
-    "Google ads AI",
-    "Instagram ads AI",
-    "LinkedIn ads AI",
-    "AI advertising tool",
-    "ad copy generator",
-    "marketing AI",
+    "AI ad manager",
+    "AI advertising platform",
+    "Google Ads AI",
+    "AI campaign optimization",
+    "AI advertising management",
+    "advertising automation",
     "AI marketing platform",
-    "ad campaign generator",
-    "PPC ad generator",
-    "AI ad copy",
-    "digital advertising AI",
     "AdCampin",
   ],
 
@@ -81,9 +64,9 @@ export const metadata: Metadata = {
     type: "website",
     url: siteUrl,
     siteName: "AdCampin",
-    title: "AdCampin — AI Ad Generator",
+    title: "AdCampin — AI Ad Manager",
     description:
-      "Launch high-converting advertising campaigns using AI-powered ad generation and optimization.",
+      "Analyze, optimize and manage advertising campaigns with AI.",
     images: [
       {
         url: "/og-image.png",
@@ -96,9 +79,9 @@ export const metadata: Metadata = {
 
   twitter: {
     card: "summary_large_image",
-    title: "AdCampin — AI Ad Generator",
+    title: "AdCampin — AI Ad Manager",
     description:
-      "Generate high-converting ad campaigns using AI.",
+      "Analyze, optimize and manage advertising campaigns with AI.",
     images: ["/og-image.png"],
   },
 
@@ -130,41 +113,51 @@ const geistMono = Geist_Mono({
 /**
  * ============================================================================
  * ROOT LAYOUT
+ *
+ * The root layout is shared by the complete application.
+ *
+ * Footer behavior:
+ * - Public pages display the global website footer.
+ * - Dashboard pages do not display the global website footer.
+ *
+ * The pathname is obtained from the request headers configured by the
+ * application's proxy. This prevents the dashboard from inheriting the
+ * marketing-site footer while keeping it visible on the home page and all
+ * other public pages.
  * ============================================================================
  */
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const requestHeaders = await headers();
+  const pathname = requestHeaders.get("x-next-pathname") ?? "";
+
+  const supabase = await getSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const showSupportChat = pathname !== "/" || Boolean(user);
+
   return (
-    <html lang="en">
-
-      {/* ================================================================== */}
-      {/* GOOGLE ANALYTICS                                                   */}
-      {/* ================================================================== */}
-
+    <html lang="en" suppressHydrationWarning>
       <head>
-
-        {/* Theme */}
         <meta name="theme-color" content="#000000" />
-
-        {/* Viewport */}
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1"
         />
-
       </head>
 
-      {/* Google Analytics Script */}
+      {/* Google Analytics */}
       <Script
         src="https://www.googletagmanager.com/gtag/js?id=G-2ZZQPM9XM9"
         strategy="afterInteractive"
       />
 
-      {/* Google Analytics Config */}
       <Script id="google-analytics" strategy="afterInteractive">
         {`
           window.dataLayer = window.dataLayer || [];
@@ -181,55 +174,40 @@ export default function RootLayout({
         `}
       </Script>
 
-      {/* ================================================================== */}
-      {/* BODY                                                               */}
-      {/* ================================================================== */}
-
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-black text-white`}
+        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-white text-gray-900 dark:bg-[#0b0f19] dark:text-white`}
       >
+        <ThemeProvider>
+          {children}
 
-        {/* ================================================================ */}
-        {/* PAGE CONTENT                                                     */}
-        {/* ================================================================ */}
+          {/* Global structured data */}
+          <Script
+            id="global-organization-schema"
+            type="application/ld+json"
+            strategy="afterInteractive"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify({
+                "@context": "https://schema.org",
+                "@type": "Organization",
+                name: "AdCampin",
+                url: siteUrl,
+                logo: `${siteUrl}/favicon.png`,
+                sameAs: [],
+              }),
+            }}
+          />
 
-        {children}
+          {/*
+            Public-site footer.
 
-        {/* ================================================================ */}
-        {/* GLOBAL INTERNAL LINKS                                            */}
-        {/* ================================================================ */}
-        {/* PURPOSE:
-            - Improve crawl discovery
-            - Improve blog indexing
-            - Strengthen internal linking graph
-        */}
-
-        {/* ================================================================ */}
-        {/* GLOBAL STRUCTURED DATA                                           */}
-        {/* ================================================================ */}
-
-        <Script
-          id="global-organization-schema"
-          type="application/ld+json"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Organization",
-              name: "AdCampin",
-              url: siteUrl,
-              logo: `${siteUrl}/favicon.png`,
-              sameAs: [],
-            }),
-          }}
-        />
-
-        {/* ================================================================ */}
-        {/* FOOTER                                                           */}
-        {/* ================================================================ */}
-
-        <Footer />
-
+            The footer is intentionally excluded from the dashboard so the
+            dashboard remains a dedicated application interface.
+          */}
+          <ConditionalFooter />
+          <SalesChatWidget />
+          {showSupportChat && <SupportChatWidget />}
+          <ScrollToTop />
+        </ThemeProvider>
       </body>
     </html>
   );

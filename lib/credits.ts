@@ -1,58 +1,147 @@
+
+import { getSupabaseServer } from "./supabase_server";
+
 export const CREDIT_COST = {
-  GENERATE_CAMPAIGN: 5,
-  AD_OPTIMIZATION: 2,
-  AD_VARIATIONS: 2,
-  IMAGE_VARIATIONS: 4,
-  LANDING_PAGE: 3,
-};
+  CAMPAIGN_ANALYSIS: 50,
+  CAMPAIGN_CREATION: 100,
+} as const;
 
-export async function deductCredits(
-  supabase: any,
+export type CreditFeature = "campaign_plan" | "campaign_build";
+
+export interface CreditReservation {
+  success: boolean;
+  reservationId?: string;
+  remainingCredits?: number;
+  error?: string;
+}
+
+function getCreditError(message: string): string {
+  if (message.includes("Not enough AI credits")) {
+    return "Not enough AI credits";
+  }
+
+  if (message.includes("active paid subscription")) {
+    return "An active paid subscription is required";
+  }
+
+  if (message.includes("User profile not found")) {
+    return "User profile not found";
+  }
+
+  return "Unable to process AI credits";
+}
+
+/**
+ * Atomically reserves credits and enforces active paid subscription status.
+ */
+export async function reserveCredits(
   userId: string,
-  cost: number
-) {
+  feature: CreditFeature
+): Promise<CreditReservation> {
+  try {
+    const supabase = getSupabaseServer();
 
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .single();
+    const { data, error } = await supabase.rpc("reserve_ai_credits", {
+      p_user_id: userId,
+      p_feature: feature,
+    });
 
-  console.log("STEP 20: Profile query result:", data);
+    if (error) {
+      console.error("AI CREDIT RESERVATION FAILED:", error.message);
 
-  if (error || !data) {
-    console.log("PROFILE NOT FOUND");
-    return { success: false, error: "User profile not found" };
+      return {
+        success: false,
+        error: getCreditError(error.message),
+      };
+    }
+
+    const reservation = Array.isArray(data) ? data[0] : data;
+
+    if (
+      !reservation?.reservation_id ||
+      typeof reservation.remaining_credits !== "number"
+    ) {
+      console.error("INVALID AI CREDIT RESERVATION RESPONSE:", data);
+
+      return {
+        success: false,
+        error: "Unable to process AI credits",
+      };
+    }
+
+    return {
+      success: true,
+      reservationId: reservation.reservation_id,
+      remainingCredits: reservation.remaining_credits,
+    };
+  } catch (error) {
+    console.error("AI CREDIT RESERVATION ERROR:", error);
+
+    return {
+      success: false,
+      error: "Unable to process AI credits",
+    };
   }
+}
 
-  const profile = data;
+/**
+ * Commits a reservation after successful AI generation.
+ * A reservation can only be committed once.
+ */
+export async function commitCredits(
+  reservationId: string,
+  userId: string
+): Promise<boolean> {
+  try {
+    const supabase = getSupabaseServer();
 
-  if (profile.ai_lock) {
-    console.log("AI LOCK ACTIVE");
-    return { success: false, error: "AI request already in progress" };
+    const { data, error } = await supabase.rpc(
+      "commit_ai_credit_reservation",
+      {
+        p_reservation_id: reservationId,
+        p_user_id: userId,
+      }
+    );
+
+    if (error) {
+      console.error("AI CREDIT COMMIT FAILED:", error.message);
+      return false;
+    }
+
+    return data === true;
+  } catch (error) {
+    console.error("AI CREDIT COMMIT ERROR:", error);
+    return false;
   }
+}
 
-  if (profile.ai_credits < cost) {
-    console.log("STEP 21: Credits before deduction:", profile.ai_credits);
-    return { success: false, error: "Not enough AI credits" };
+/**
+ * Refunds a reservation after failed AI generation.
+ * A reservation can only be refunded once.
+ */
+export async function refundCredits(
+  reservationId: string,
+  userId: string
+): Promise<boolean> {
+  try {
+    const supabase = getSupabaseServer();
+
+    const { data, error } = await supabase.rpc(
+      "refund_ai_credit_reservation",
+      {
+        p_reservation_id: reservationId,
+        p_user_id: userId,
+      }
+    );
+
+    if (error) {
+      console.error("AI CREDIT REFUND FAILED:", error.message);
+      return false;
+    }
+
+    return data === true;
+  } catch (error) {
+    console.error("AI CREDIT REFUND ERROR:", error);
+    return false;
   }
-
-  console.log("STEP 22: Credits deducted successfully");
-
-  await supabase
-    .from("profiles")
-    .update({ ai_lock: true })
-    .eq("id", userId);
-
-  await supabase
-    .from("profiles")
-    .update({
-      ai_credits: profile.ai_credits - cost,
-      ai_lock: false
-    })
-    .eq("id", userId);
-
-  console.log("CREDITS UPDATED");
-
-  return { success: true };
 }

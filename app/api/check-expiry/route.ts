@@ -1,49 +1,65 @@
+
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-export async function POST() {
+async function handleExpiryCheck(req: Request) {
   try {
+    const cronSecret = process.env.CRON_SECRET;
+    const authorization = req.headers.get("authorization");
+
+    if (!cronSecret || authorization !== `Bearer ${cronSecret}`) {
+      return NextResponse.json(
+        { success: false, message: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
     const now = new Date().toISOString();
 
-    // 1. Get expired users
-    const { data: users, error } = await supabaseAdmin
+    const { data: expiredUsers, error } = await supabaseAdmin
       .from("profiles")
-      .select("id, plan_expires_at, plan")
-      .neq("plan", "free")
-      .lt("plan_expires_at", now);
+      .update({
+        subscription_status: "expired",
+        ai_credits: 0,
+        next_credit_at: null,
+      })
+      .eq("subscription_status", "active")
+      .in("plan", ["starter", "growth", "pro", "trial"])
+      .not("plan_expires_at", "is", null)
+      .lt("plan_expires_at", now)
+      .select("id");
 
     if (error) {
-      console.error("Fetch error:", error);
-      return NextResponse.json({ success: false });
+      console.error("Subscription expiry update failed:", error);
+
+      return NextResponse.json(
+        { success: false, message: "Expiry update failed" },
+        { status: 500 },
+      );
     }
 
-    if (!users || users.length === 0) {
-      console.log("No expired users");
-      return NextResponse.json({ success: true });
-    }
+    const expiredCount = expiredUsers?.length || 0;
 
-    console.log("Expired users:", users.length);
+    console.log(`Expired subscriptions processed: ${expiredCount}`);
 
-    // 2. Downgrade all expired users
-    const updates = users.map((u) =>
-      supabaseAdmin
-        .from("profiles")
-        .update({
-          plan: "free",
-          ai_credits: 50,
-          plan_expires_at: null,
-        })
-        .eq("id", u.id)
+    return NextResponse.json({
+      success: true,
+      expired_count: expiredCount,
+    });
+  } catch (error) {
+    console.error("Expiry check error:", error);
+
+    return NextResponse.json(
+      { success: false, message: "Expiry check failed" },
+      { status: 500 },
     );
-
-    await Promise.all(updates);
-
-    console.log("Downgrade complete");
-
-    return NextResponse.json({ success: true });
-
-  } catch (err) {
-    console.error("Expiry check error:", err);
-    return NextResponse.json({ success: false });
   }
+}
+
+export async function GET(req: Request) {
+  return handleExpiryCheck(req);
+}
+
+export async function POST(req: Request) {
+  return handleExpiryCheck(req);
 }
