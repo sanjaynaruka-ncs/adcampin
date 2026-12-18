@@ -2565,44 +2565,14 @@ async function handlePmaxImageUpload(
               </p>
             </div>
 
+
             <div className="rounded-2xl border border-slate-200 p-5 dark:border-white/10">
-
-              <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-500/20 dark:bg-blue-500/5">
-                <h3 className="mb-2 text-sm font-bold text-slate-900 dark:text-white">
-                  Google Ads Data Access and Usage
-                </h3>
-
-                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
-                  When you connect Google Ads and authorize access through Google, AdCampin accesses the accounts you select. This may include account details, campaign names, statuses, budgets, dates and advertising performance metrics such as impressions, clicks, costs and conversions.
-                </p>
-
-                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
-                  We use this information to synchronize and display your campaigns, analytics and reports, and to provide the Google Ads management, diagnostics and optimization features you use.
-                </p>
-
-                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
-                  Your synchronized Google Ads information is stored in AdCampin database infrastructure, including Supabase. Disconnecting Google Ads disables the connection, clears stored AdCampin connection credentials and marks linked accounts inactive. Previously imported campaign and performance history is retained unless separately deleted following a valid request.
-                </p>
-
-                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
-                  AdCampin does not sell Google Ads data. We process it to provide the functionality you request, subject to our Privacy Policy and Google API Services User Data Policy, including its Limited Use requirements.
-                </p>
-
-                <a
-                  href="/privacy"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
-                >
-                  Read our Privacy Policy
-                </a>
-              </div>
-
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white">
                     G
                   </div>
+
                   <div>
                     <p className="font-bold">Google Ads</p>
                     <p className={helpClass}>
@@ -2625,35 +2595,43 @@ async function handlePmaxImageUpload(
                     Connect Google Ads
                   </a>
                 )}
+
                 {googleAdsStatus === "connected" && (
                   <div className="text-right">
                     <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400">
                       <span>✓</span>
                       Google Ads account connected
                     </div>
+
                     {googleAdsAccount?.customer_id && (
                       <p className={helpClass}>
                         Account: {googleAdsAccount.customer_id}
                       </p>
                     )}
-                    <a
-                      href="/api/ad-manager/google/connect"
-                      className="mt-3 inline-flex items-center justify-center rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-bold transition hover:bg-slate-50 dark:border-white/20 dark:hover:bg-white/5"
-                    >
-                      Reconnect Google Ads
-                    </a>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGoogleAdsActionMessage("");
-                        setGoogleAdsDisconnectConfirm(true);
-                      }}
-                      disabled={googleAdsDisconnecting || googleAdsDisconnectConfirm}
-                      className="mt-3 ml-2 inline-flex items-center justify-center rounded-xl border border-red-300 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
-                    >
-                      Disconnect Google Ads
-                    </button>
+                    <div className="mt-3 flex flex-wrap justify-end gap-2">
+                      <a
+                        href="/api/ad-manager/google/connect"
+                        className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-bold transition hover:bg-slate-50 dark:border-white/20 dark:hover:bg-white/5"
+                      >
+                        Reconnect Google Ads
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGoogleAdsActionMessage("");
+                          setGoogleAdsDisconnectConfirm(true);
+                        }}
+                        disabled={
+                          googleAdsDisconnecting ||
+                          googleAdsDisconnectConfirm
+                        }
+                        className="inline-flex items-center justify-center rounded-xl border border-red-300 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
+                      >
+                        Disconnect Google Ads
+                      </button>
+                    </div>
 
                     {googleAdsDisconnectConfirm && (
                       <div
@@ -2690,7 +2668,9 @@ async function handlePmaxImageUpload(
                         <div className="mt-4 flex justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => setGoogleAdsDisconnectConfirm(false)}
+                            onClick={() =>
+                              setGoogleAdsDisconnectConfirm(false)
+                            }
                             disabled={googleAdsDisconnecting}
                             className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
                           >
@@ -2713,7 +2693,53 @@ async function handlePmaxImageUpload(
                   </div>
                 )}
               </div>
+
+              <div className="mt-6 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-500/20 dark:bg-blue-500/5">
+                <h3 className="mb-2 text-sm font-bold text-slate-900 dark:text-white">
+                  Google Ads Data Access and Usage
+                </h3>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  When you connect Google Ads and authorize access through Google,
+                  AdCampin accesses the accounts you select. This may include
+                  account details, campaign names, statuses, budgets, dates and
+                  advertising performance metrics such as impressions, clicks,
+                  costs and conversions.
+                </p>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  We use this information to synchronize and display your campaigns,
+                  analytics and reports, and to provide the Google Ads management,
+                  diagnostics and optimization features you use.
+                </p>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  Your synchronized Google Ads information is stored in AdCampin
+                  database infrastructure, including Supabase. Disconnecting
+                  Google Ads disables the connection, clears stored AdCampin
+                  connection credentials and marks linked accounts inactive.
+                  Previously imported campaign and performance history is retained
+                  unless separately deleted following a valid request.
+                </p>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  AdCampin does not sell Google Ads data. We process it to provide
+                  the functionality you request, subject to our Privacy Policy and
+                  Google API Services User Data Policy, including its Limited Use
+                  requirements.
+                </p>
+
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Read our Privacy Policy
+                </a>
+              </div>
             </div>
+
 
               {googleAdsActionMessage && (
                 <p
