@@ -903,6 +903,9 @@ export default function SettingsContent({
     const [googleAdsDisconnecting, setGoogleAdsDisconnecting] = useState(false);
   const [googleAdsActionMessage, setGoogleAdsActionMessage] = useState("");
 
+  const [googleAdsDisconnectConfirm, setGoogleAdsDisconnectConfirm] =
+    useState(false);
+
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab");
 
@@ -939,16 +942,9 @@ export default function SettingsContent({
   }, []);
 
   async function disconnectGoogleAds() {
-    const confirmed = window.confirm(
-      "Disconnect Google Ads from AdCampin? Historical campaign and performance data will be retained, but synchronization and Google Ads operations will stop."
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
     setGoogleAdsDisconnecting(true);
     setGoogleAdsActionMessage("");
+    setGoogleAdsDisconnectConfirm(false);
 
     try {
       const response = await fetch("/api/ad-manager/google/disconnect", {
@@ -2570,6 +2566,38 @@ async function handlePmaxImageUpload(
             </div>
 
             <div className="rounded-2xl border border-slate-200 p-5 dark:border-white/10">
+
+              <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-500/20 dark:bg-blue-500/5">
+                <h3 className="mb-2 text-sm font-bold text-slate-900 dark:text-white">
+                  Google Ads Data Access and Usage
+                </h3>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  When you connect Google Ads and authorize access through Google, AdCampin accesses the accounts you select. This may include account details, campaign names, statuses, budgets, dates and advertising performance metrics such as impressions, clicks, costs and conversions.
+                </p>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  We use this information to synchronize and display your campaigns, analytics and reports, and to provide the Google Ads management, diagnostics and optimization features you use.
+                </p>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  Your synchronized Google Ads information is stored in AdCampin database infrastructure, including Supabase. Disconnecting Google Ads disables the connection, clears stored AdCampin connection credentials and marks linked accounts inactive. Previously imported campaign and performance history is retained unless separately deleted following a valid request.
+                </p>
+
+                <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                  AdCampin does not sell Google Ads data. We process it to provide the functionality you request, subject to our Privacy Policy and Google API Services User Data Policy, including its Limited Use requirements.
+                </p>
+
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Read our Privacy Policy
+                </a>
+              </div>
+
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white">
@@ -2617,14 +2645,71 @@ async function handlePmaxImageUpload(
 
                     <button
                       type="button"
-                      onClick={disconnectGoogleAds}
-                      disabled={googleAdsDisconnecting}
+                      onClick={() => {
+                        setGoogleAdsActionMessage("");
+                        setGoogleAdsDisconnectConfirm(true);
+                      }}
+                      disabled={googleAdsDisconnecting || googleAdsDisconnectConfirm}
                       className="mt-3 ml-2 inline-flex items-center justify-center rounded-xl border border-red-300 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
                     >
-                      {googleAdsDisconnecting
-                        ? "Disconnecting..."
-                        : "Disconnect Google Ads"}
+                      Disconnect Google Ads
                     </button>
+
+                    {googleAdsDisconnectConfirm && (
+                      <div
+                        role="alertdialog"
+                        aria-labelledby="google-ads-disconnect-title"
+                        aria-describedby="google-ads-disconnect-description"
+                        className="ml-auto mt-4 max-w-md rounded-2xl border border-red-200 bg-red-50 p-4 text-left shadow-sm dark:border-red-500/30 dark:bg-red-500/5"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-lg font-bold text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                            !
+                          </div>
+
+                          <div className="min-w-0">
+                            <h3
+                              id="google-ads-disconnect-title"
+                              className="font-bold text-red-800 dark:text-red-300"
+                            >
+                              Disconnect Google Ads?
+                            </h3>
+
+                            <p
+                              id="google-ads-disconnect-description"
+                              className="mt-2 text-sm leading-6 text-red-700 dark:text-red-300/90"
+                            >
+                              AdCampin will stop Google Ads synchronization and
+                              campaign operations. Your previously imported
+                              campaign and performance history will be retained.
+                              You can reconnect later.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setGoogleAdsDisconnectConfirm(false)}
+                            disabled={googleAdsDisconnecting}
+                            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                          >
+                            Cancel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={disconnectGoogleAds}
+                            disabled={googleAdsDisconnecting}
+                            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {googleAdsDisconnecting
+                              ? "Disconnecting..."
+                              : "Confirm Disconnect"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2633,7 +2718,8 @@ async function handlePmaxImageUpload(
               {googleAdsActionMessage && (
                 <p
                   role="status"
-                  className="mt-4 text-sm text-slate-600 dark:text-slate-300"
+                  aria-live="polite"
+                  className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
                 >
                   {googleAdsActionMessage}
                 </p>

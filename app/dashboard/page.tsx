@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { getOrCreateOrganization } from "@/lib/ad-manager/organization";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 
 import DashboardSidebar from "./components/DashboardSidebar";
 import Navbar from "@/app/components/navbar";
@@ -37,9 +38,55 @@ export default async function DashboardPage() {
     user.email?.split("@")[0] ||
     "there";
 
-  const { role } = await getOrCreateOrganization(supabase, user.id);
+  const { organizationId, role } = await getOrCreateOrganization(
+    supabase,
+    user.id
+  );
 
-const { data: businessProfileData, error: businessProfileError } =
+  const {
+    data: selectedGoogleAdsAccount,
+    error: googleAdsAccountError,
+  } = await supabase
+    .from("ad_accounts")
+    .select("platform_connection_id")
+    .eq("organization_id", organizationId)
+    .eq("platform", "google_ads")
+    .eq("status", "active")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (googleAdsAccountError) {
+    console.error(
+      "Dashboard Google Ads account lookup error:",
+      googleAdsAccountError.message
+    );
+  }
+
+  let hasConnectedGoogleAdsAccount = false;
+
+  if (selectedGoogleAdsAccount?.platform_connection_id) {
+    const { data: googleAdsConnection, error: googleAdsConnectionError } =
+      await supabaseAdmin
+        .from("platform_connections")
+        .select("id")
+        .eq("id", selectedGoogleAdsAccount.platform_connection_id)
+        .eq("organization_id", organizationId)
+        .eq("platform", "google_ads")
+        .eq("status", "connected")
+        .maybeSingle();
+
+    if (googleAdsConnectionError) {
+      console.error(
+        "Dashboard Google Ads connection lookup error:",
+        googleAdsConnectionError.message
+      );
+    }
+
+    hasConnectedGoogleAdsAccount = Boolean(googleAdsConnection);
+  }
+
+  const { data: businessProfileData, error: businessProfileError } =
   await supabase
     .from("business_profiles")
     .select(
@@ -139,12 +186,22 @@ const businessProfile = businessProfileData as
                       + New Campaign
                     </a>
 
-                    <a
-                      href="/dashboard/settings?tab=integrations"
-                      className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
-                    >
-                      Connect Ad Accounts
-                    </a>
+                    {hasConnectedGoogleAdsAccount ? (
+                      <a
+                        href="/dashboard/ad-accounts"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/15"
+                      >
+                        <span>✓</span>
+                        Manage Ad Accounts
+                      </a>
+                    ) : (
+                      <a
+                        href="/dashboard/settings?tab=integrations"
+                        className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+                      >
+                        Connect Ad Accounts
+                      </a>
+                    )}
                   </div>
                 </div>
               </section>
