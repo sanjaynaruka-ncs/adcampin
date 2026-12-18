@@ -278,6 +278,7 @@ export async function POST() {
       )
       .eq("organization_id", organizationId)
       .eq("platform", "google_ads")
+      .eq("platform_connection_id", connection.id)
       .eq("status", "active");
 
     if (accountsError) {

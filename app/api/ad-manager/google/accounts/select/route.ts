@@ -46,10 +46,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const { organizationId } = await getOrCreateOrganization(
+    const { organizationId, role } = await getOrCreateOrganization(
       supabase,
       user.id
     );
+
+    if (role !== "owner" && role !== "admin") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Only organization owners and admins can select Google Ads accounts.",
+        },
+        { status: 403 }
+      );
+    }
 
     let connection;
 

@@ -48,7 +48,6 @@ export async function GET(request: NextRequest) {
     );
 
     response.cookies.delete("adcampin_google_oauth_state");
-
     return response;
   }
 
@@ -103,68 +102,129 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { organizationId } = await getOrCreateOrganization(
+    const { organizationId, role } = await getOrCreateOrganization(
       supabase,
       user.id
     );
 
-    const {
-      data: savedConnection,
-      error: connectionError,
-    } = await supabaseAdmin
-      .from("platform_connections")
-      .insert({
-        organization_id: organizationId,
-        platform: "google_ads",
-        status: "connected",
-        oauth_email: oauthEmail,
-        access_token_ciphertext: null,
-        refresh_token_ciphertext: encryptGoogleAdsToken(
-          tokens.refresh_token
-        ),
-        token_expires_at: tokens.expiry_date
-          ? new Date(tokens.expiry_date).toISOString()
-          : null,
-        scopes: tokens.scope
-          ? tokens.scope.split(" ").filter(Boolean)
-          : [],
-        last_connected_at: new Date().toISOString(),
-        last_error: null,
-      })
-      .select("id")
-      .single();
-
-    if (connectionError || !savedConnection) {
+    if (role !== "owner" && role !== "admin") {
       return NextResponse.json(
         {
           success: false,
-          error: "Failed to save Google Ads connection.",
+          error:
+            "Only organization owners and admins can connect Google Ads.",
         },
-        { status: 500 }
+        { status: 403 }
+      );
+    }
+
+    const { data: existingConnection, error: lookupError } =
+      await supabaseAdmin
+        .from("platform_connections")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .eq("platform", "google_ads")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (lookupError) {
+      throw new Error("Could not check the existing Google Ads connection.");
+    }
+
+    const connectionValues = {
+      organization_id: organizationId,
+      platform: "google_ads",
+      status: "connected",
+      oauth_email: oauthEmail,
+      access_token_ciphertext: null,
+      refresh_token_ciphertext: encryptGoogleAdsToken(
+        tokens.refresh_token
+      ),
+      token_expires_at: tokens.expiry_date
+        ? new Date(tokens.expiry_date).toISOString()
+        : null,
+      scopes: tokens.scope
+        ? tokens.scope.split(" ").filter(Boolean)
+        : [],
+      last_connected_at: new Date().toISOString(),
+      last_error: null,
+      updated_at: new Date().toISOString(),
+    };
+
+    let savedConnectionId: string;
+
+    if (existingConnection?.id) {
+      const { data: savedConnection, error: updateError } =
+        await supabaseAdmin
+          .from("platform_connections")
+          .update(connectionValues)
+          .eq("id", existingConnection.id)
+          .eq("organization_id", organizationId)
+          .eq("platform", "google_ads")
+          .select("id")
+          .single();
+
+      if (updateError || !savedConnection) {
+        throw new Error("Failed to update the Google Ads connection.");
+      }
+
+      savedConnectionId = savedConnection.id;
+    } else {
+      const { data: savedConnection, error: insertError } =
+        await supabaseAdmin
+          .from("platform_connections")
+          .insert(connectionValues)
+          .select("id")
+          .single();
+
+      if (insertError || !savedConnection) {
+        throw new Error("Failed to save the Google Ads connection.");
+      }
+
+      savedConnectionId = savedConnection.id;
+    }
+
+    // Retire older duplicate connection records and remove their credentials.
+    const { error: cleanupError } = await supabaseAdmin
+      .from("platform_connections")
+      .update({
+        status: "revoked",
+        oauth_email: null,
+        access_token_ciphertext: null,
+        refresh_token_ciphertext: null,
+        token_expires_at: null,
+        scopes: [],
+        updated_at: new Date().toISOString(),
+      })
+      .eq("organization_id", organizationId)
+      .eq("platform", "google_ads")
+      .neq("id", savedConnectionId);
+
+    if (cleanupError) {
+      throw new Error(
+        "Google Ads connected, but obsolete connection credentials could not be cleared."
       );
     }
 
     const { error: accountUpdateError } = await supabaseAdmin
       .from("ad_accounts")
       .update({
-        platform_connection_id: savedConnection.id,
+        platform_connection_id: savedConnectionId,
         login_customer_id: null,
+        updated_at: new Date().toISOString(),
       })
       .eq("organization_id", organizationId)
       .eq("platform", "google_ads");
 
     if (accountUpdateError) {
       console.error(
-        "Google Ads account reconnection update failed."
+        "Google Ads account reconnection update failed:",
+        accountUpdateError.message
       );
 
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Google Ads connected, but existing ad accounts could not be relinked. Please select your ad account again.",
-        },
-        { status: 500 }
+      throw new Error(
+        "Google Ads connected, but existing ad accounts could not be relinked. Please select your ad account again."
       );
     }
 

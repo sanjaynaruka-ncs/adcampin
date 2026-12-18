@@ -19,16 +19,12 @@ function LoginContent() {
       ? requestedNext
       : "/dashboard";
 
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    () => searchParams.get("error") ?? ""
+  );
   const [googleLoading, setGoogleLoading] = useState(false);
 
   useEffect(() => {
-    const error = searchParams.get("error");
-
-    if (error) {
-      setMessage(error);
-    }
-
     async function checkSession() {
       const { data } = await supabaseBrowser.auth.getUser();
 
@@ -38,7 +34,7 @@ function LoginContent() {
     }
 
     checkSession();
-  }, [router, searchParams, redirectPath]);
+  }, [router, redirectPath]);
 
   async function handleGoogleLogin() {
     setMessage("");

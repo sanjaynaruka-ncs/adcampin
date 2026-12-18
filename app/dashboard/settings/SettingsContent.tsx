@@ -900,6 +900,9 @@ export default function SettingsContent({
     account_name: string | null;
   } | null>(null);
 
+    const [googleAdsDisconnecting, setGoogleAdsDisconnecting] = useState(false);
+  const [googleAdsActionMessage, setGoogleAdsActionMessage] = useState("");
+
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab");
 
@@ -934,6 +937,44 @@ export default function SettingsContent({
 
     checkGoogleAdsStatus();
   }, []);
+
+  async function disconnectGoogleAds() {
+    const confirmed = window.confirm(
+      "Disconnect Google Ads from AdCampin? Historical campaign and performance data will be retained, but synchronization and Google Ads operations will stop."
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setGoogleAdsDisconnecting(true);
+    setGoogleAdsActionMessage("");
+
+    try {
+      const response = await fetch("/api/ad-manager/google/disconnect", {
+        method: "POST",
+      });
+
+      const result = await readApiResponse(
+        response,
+        "Disconnect Google Ads"
+      );
+
+      setGoogleAdsStatus("not_connected");
+      setGoogleAdsAccount(null);
+      setGoogleAdsActionMessage(
+        result.message ?? "Google Ads disconnected successfully."
+      );
+    } catch (error) {
+      setGoogleAdsActionMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to disconnect Google Ads."
+      );
+    } finally {
+      setGoogleAdsDisconnecting(false);
+    }
+  }
 
   function updateField<K extends keyof FormState>(
     field: K,
@@ -2573,10 +2614,30 @@ async function handlePmaxImageUpload(
                     >
                       Reconnect Google Ads
                     </a>
+
+                    <button
+                      type="button"
+                      onClick={disconnectGoogleAds}
+                      disabled={googleAdsDisconnecting}
+                      className="mt-3 ml-2 inline-flex items-center justify-center rounded-xl border border-red-300 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
+                    >
+                      {googleAdsDisconnecting
+                        ? "Disconnecting..."
+                        : "Disconnect Google Ads"}
+                    </button>
                   </div>
                 )}
               </div>
             </div>
+
+              {googleAdsActionMessage && (
+                <p
+                  role="status"
+                  className="mt-4 text-sm text-slate-600 dark:text-slate-300"
+                >
+                  {googleAdsActionMessage}
+                </p>
+              )}
           </section>
 
           <section className="rounded-3xl border border-blue-100 bg-blue-50 p-6 dark:border-blue-500/20 dark:bg-blue-500/5">
