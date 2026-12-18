@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { useTheme } from "next-themes";
+
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
 type DashboardHeaderProps = {
@@ -18,12 +20,16 @@ export default function DashboardHeader({
   const firstName =
     displayName?.trim()?.split(/\s+/)[0] || "there";
 
-  const [darkMode, setDarkMode] = useState(() =>
-    typeof document !== "undefined"
-      ? document.documentElement.classList.contains("dark")
-      : false
+  const { resolvedTheme, setTheme } = useTheme();
+
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
   );
+
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const darkMode = mounted && resolvedTheme === "dark";
 
   async function handleLogout() {
     await supabaseBrowser.auth.signOut();
@@ -31,12 +37,7 @@ export default function DashboardHeader({
   }
 
   function toggleTheme() {
-    const nextDarkMode = !darkMode;
-
-    document.documentElement.classList.toggle("dark", nextDarkMode);
-    localStorage.setItem("adcampin-theme", nextDarkMode ? "dark" : "light");
-
-    setDarkMode(nextDarkMode);
+    setTheme(darkMode ? "light" : "dark");
   }
 
   return (
@@ -54,8 +55,20 @@ export default function DashboardHeader({
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label={darkMode ? "Switch to light theme" : "Switch to dark theme"}
-          title={darkMode ? "Switch to light theme" : "Switch to dark theme"}
+          aria-label={
+            !mounted
+              ? "Change theme"
+              : darkMode
+                ? "Switch to light theme"
+                : "Switch to dark theme"
+          }
+          title={
+            !mounted
+              ? "Change theme"
+              : darkMode
+                ? "Switch to light theme"
+                : "Switch to dark theme"
+          }
           className="relative flex h-10 w-[76px] items-center rounded-full border border-slate-200 bg-slate-100 px-1.5 shadow-sm transition-colors dark:border-white/10 dark:bg-slate-800"
         >
           <span
@@ -63,7 +76,7 @@ export default function DashboardHeader({
               darkMode ? "translate-x-[34px]" : "translate-x-0"
             }`}
           >
-            {darkMode ? "🌙" : "☀️"}
+            {!mounted ? "◐" : darkMode ? "🌙" : "☀️"}
           </span>
 
           <span className="flex w-full items-center justify-between px-1 text-[11px]">
