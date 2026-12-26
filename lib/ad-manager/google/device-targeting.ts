@@ -16,8 +16,7 @@ export interface DeviceTargetingResult {
   operations?: DeviceCriterionOperation[];
 }
 
-const CAMPAIGN_RESOURCE_PATTERN =
-  /^customers\/\d+\/campaigns\/\d+$/;
+const CAMPAIGN_RESOURCE_PATTERN = /^customers\/\d+\/campaigns\/\d+$/;
 
 const SUPPORTED_DEVICES: GoogleAdsDeviceType[] = [
   "MOBILE",
@@ -67,6 +66,7 @@ export function buildDeviceTargetingOperations(input: {
     "no device preference",
     "default eligible devices",
     "all devices",
+    "all devices (mobile, desktop, tablet)",
   ]);
 
   if (requestedDevices.length === 0) {
@@ -127,14 +127,14 @@ export function buildDeviceTargetingOperations(input: {
   return {
     valid: true,
     issues: [],
-    operations: SUPPORTED_DEVICES
-      .filter((device) => !selectedDevices.has(device))
-      .map((device) => ({
-        create: {
-          campaign: campaignResourceName,
-          device: { type: device },
-          bidModifier: 0,
-        },
-      })),
+    operations: SUPPORTED_DEVICES.filter(
+      (device) => !selectedDevices.has(device),
+    ).map((device) => ({
+      create: {
+        campaign: campaignResourceName,
+        device: { type: device },
+        bidModifier: 0,
+      },
+    })),
   };
 }
