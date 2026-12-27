@@ -342,6 +342,42 @@ export default function PrivacyPage() {
             part of that usage check.
           </p>
 
+          <h3 className="mb-3 mt-8 text-lg font-semibold text-gray-900 dark:text-white">
+            OpenAI Data Retention and Processing
+          </h3>
+
+          <p className="mb-4 leading-7">
+            AdCampin uses the OpenAI API to process information submitted to
+            its AI-powered features. API data is not used by OpenAI to train
+            or improve its models by default, unless the API organization
+            explicitly opts in to data sharing.
+          </p>
+
+          <p className="mb-4 leading-7">
+            AdCampin configures its Responses API requests with the store
+            parameter set to false to prevent the API from saving response
+            objects as application state for later retrieval. This setting
+            does not disable OpenAI's separate abuse-monitoring processes.
+          </p>
+
+          <p className="mb-4 leading-7">
+            Under OpenAI's standard API data retention practices, abuse
+            monitoring logs may contain prompts, responses and related
+            metadata and are retained for up to 30 days, unless a longer
+            retention period is required by law or reasonably necessary to
+            protect OpenAI's services or others from harm. Different
+            retention arrangements, including Zero Data Retention or
+            Modified Abuse Monitoring, require OpenAI approval. AdCampin
+            does not claim to have either arrangement unless separately
+            approved by OpenAI.
+          </p>
+
+          <p className="mb-4 leading-7">
+            AdCampin has disabled optional API data-sharing settings for
+            model improvement and evaluation or fine-tuning in its OpenAI
+            organization settings.
+          </p>
+
           <p className="mb-4 leading-7">
             We do not sell Google Ads API data or share it with third parties
             for their independent advertising purposes. Service providers
