@@ -269,6 +269,7 @@ export async function POST(request: Request) {
         process.env.OPENAI_SUPPORT_MODEL ||
         process.env.OPENAI_MODEL ||
         "gpt-6-luna",
+      store: false,
       instructions: SUPPORT_SYSTEM_PROMPT,
       input: history,
     });

@@ -1105,6 +1105,7 @@ Return the complete blueprint using the required JSON schema.
         process.env.OPENAI_CAMPAIGN_MODEL ||
         process.env.OPENAI_MODEL ||
         "gpt-6-luna",
+      store: false,
       input: [
         {
           role: "system",

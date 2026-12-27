@@ -1019,6 +1019,8 @@ const allowedBiddingStrategies =
         process.env.OPENAI_MODEL ||
         "gpt-6-luna",
 
+      store: false,
+
       input: [
         {
           role: "system",

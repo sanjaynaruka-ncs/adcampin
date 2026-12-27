@@ -366,6 +366,7 @@ export async function POST(request: Request) {
         process.env.OPENAI_SALES_MODEL ||
         process.env.OPENAI_MODEL ||
         "gpt-6-luna",
+      store: false,
       instructions: `${SALES_SYSTEM_PROMPT}\nThe visitor's name is ${lead.name || name || "not provided"}.`,
       input: history,
     });

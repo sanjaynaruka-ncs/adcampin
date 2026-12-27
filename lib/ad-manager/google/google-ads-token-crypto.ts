@@ -65,12 +65,10 @@ export function encryptGoogleAdsToken(token: string): string {
 }
 
 /**
- * Temporary backward compatibility:
- * Existing database records contain plaintext refresh tokens.
- * New records use the versioned AES-256-GCM format.
+ * Decrypts a versioned AES-256-GCM encrypted Google Ads token.
  *
- * Remove plaintext fallback after all existing records
- * have been encrypted and verified.
+ * Plaintext tokens are no longer supported because the production
+ * database audit confirmed that no legacy tokens remain.
  */
 export function decryptGoogleAdsToken(
   storedToken: string
@@ -80,12 +78,16 @@ export function decryptGoogleAdsToken(
   }
 
   if (!storedToken.startsWith(VERSION_PREFIX)) {
-    return storedToken;
+    throw new Error("Unsupported Google Ads token format.");
   }
 
   const parts = storedToken.split(":");
 
-  if (parts.length !== 5 || parts[0] !== "gads" || parts[1] !== "v1") {
+  if (
+    parts.length !== 5 ||
+    parts[0] !== "gads" ||
+    parts[1] !== "v1"
+  ) {
     throw new Error("Invalid encrypted Google Ads token format.");
   }
 
