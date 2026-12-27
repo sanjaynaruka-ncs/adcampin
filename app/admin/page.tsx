@@ -8,6 +8,7 @@ import AdminHeader from "./components/AdminHeader";
 import SupportTicketsAdmin from "./components/SupportTicketsAdmin";
 import AffiliatesAdmin from "./components/AffiliatesAdmin";
 import BlogsAdmin from "./components/BlogsAdmin";
+import GoogleAdsDeletionAdmin from "./components/GoogleAdsDeletionAdmin";
 
 type Section =
   | "overview"
@@ -27,7 +28,8 @@ type Section =
   | "reports"
   | "alerts"
   | "system"
-  | "audit-logs";
+  | "audit-logs"
+  | "google-ads-deletion";
 
 type AdminUser = {
   id: string;
@@ -1756,6 +1758,9 @@ async function renderSection(section: Section) {
     case "audit-logs":
       return renderAuditLogs();
 
+    case "google-ads-deletion":
+      return <GoogleAdsDeletionAdmin />;
+
     case "overview":
     default:
       return renderOverview();
@@ -1817,6 +1822,7 @@ export default async function AdminPage({
     "alerts",
     "system",
     "audit-logs",
+    "google-ads-deletion",
   ];
 
   const section: Section = validSections.includes(

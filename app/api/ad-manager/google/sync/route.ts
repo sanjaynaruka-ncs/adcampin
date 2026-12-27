@@ -88,6 +88,46 @@ function microsToCurrency(value?: string) {
 
   return micros / 1_000_000;
 }
+async function assertGoogleAdsSyncMayPersist(
+  organizationId: string,
+  connectionId: string
+) {
+  const { data: connection, error: connectionError } = await supabaseAdmin
+    .from("platform_connections")
+    .select("id")
+    .eq("id", connectionId)
+    .eq("organization_id", organizationId)
+    .eq("platform", "google_ads")
+    .eq("status", "connected")
+    .maybeSingle();
+
+  if (connectionError || !connection) {
+    throw new Error(
+      "Google Ads synchronization stopped because the connection is no longer active."
+    );
+  }
+
+  const { data: deletionRequest, error: deletionRequestError } =
+    await supabaseAdmin
+      .from("google_ads_data_deletion_requests")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .in("status", ["verified", "processing"])
+      .limit(1)
+      .maybeSingle();
+
+  if (deletionRequestError) {
+    throw new Error(
+      "Google Ads synchronization stopped because deletion-request status could not be verified."
+    );
+  }
+
+  if (deletionRequest) {
+    throw new Error(
+      "Google Ads synchronization stopped because a data deletion request is being processed."
+    );
+  }
+}
 
 async function fetchCustomerDetails(
   refreshToken: string,
@@ -327,6 +367,11 @@ export async function POST() {
         );
 
         if (customer) {
+          await assertGoogleAdsSyncMayPersist(
+            organizationId,
+            connection.id
+          );
+
           await supabaseAdmin
             .from("ad_accounts")
             .update({
@@ -376,6 +421,11 @@ export async function POST() {
               `Campaign ${campaign.id}: ${existingCampaignError.message}`
             );
           }
+
+            await assertGoogleAdsSyncMayPersist(
+            organizationId,
+            connection.id
+          );
 
           const isAdCampinCampaign =
             existingCampaign?.created_via === "adcampin" ||
@@ -465,6 +515,11 @@ export async function POST() {
             continue;
           }
 
+            await assertGoogleAdsSyncMayPersist(
+            organizationId,
+            connection.id
+          );
+
           const { error: removalError } = await supabaseAdmin
             .from("ad_manager_campaigns")
             .update({
@@ -546,6 +601,11 @@ export async function POST() {
         });
 
         if (metricsToUpsert.length > 0) {
+          await assertGoogleAdsSyncMayPersist(
+            organizationId,
+            connection.id
+          );
+
           const { error: metricsError } = await supabaseAdmin
             .from("campaign_metrics")
             .upsert(metricsToUpsert, {

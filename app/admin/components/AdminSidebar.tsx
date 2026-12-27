@@ -47,6 +47,11 @@ const menuGroups = [
       { label: "Alerts", section: "alerts", icon: "!" },
       { label: "System Health", section: "system", icon: "♥" },
       { label: "Audit Logs", section: "audit-logs", icon: "≡" },
+      {
+        label: "Google Ads Data Deletion",
+        section: "google-ads-deletion",
+        icon: "⌫",
+      },
     ],
   },
 ];

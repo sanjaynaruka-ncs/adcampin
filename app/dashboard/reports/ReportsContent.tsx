@@ -42,19 +42,12 @@ export default function ReportsContent() {
         </div>
 
         <div className="flex gap-2">
-          <button
-            type="button"
-            className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-600 transition hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+          <a
+            href="/api/ad-manager/reports/export"
+            className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-bold text-slate-600 transition hover:border-slate-300 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
           >
-            ⇩ CSV
-          </button>
-
-          <button
-            type="button"
-            className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700"
-          >
-            ▣ PDF
-          </button>
+            ⇩ Download CSV
+          </a>
         </div>
       </section>
 

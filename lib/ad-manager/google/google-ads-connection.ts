@@ -17,6 +17,33 @@ export async function getGoogleAdsConnection({
     throw new Error("Organization ID is required.");
   }
 
+  // Suspend Google Ads API access while a verified deletion request
+  // is being processed for this organization.
+  const { data: deletionRequest, error: deletionRequestError } =
+    await supabaseAdmin
+      .from("google_ads_data_deletion_requests")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .in("status", ["verified", "processing"])
+      .limit(1)
+      .maybeSingle();
+
+  if (deletionRequestError) {
+    console.error(
+      "[Google Ads] Failed to check deletion-request status:",
+      deletionRequestError.message
+    );
+    throw new Error(
+      "Google Ads access is temporarily unavailable because deletion-request status could not be verified."
+    );
+  }
+
+  if (deletionRequest) {
+    throw new Error(
+      "Google Ads access is suspended while your data deletion request is being processed."
+    );
+  }
+
   let query = supabaseAdmin
     .from("platform_connections")
     .select("id, refresh_token_ciphertext, oauth_email")
