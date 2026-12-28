@@ -13,6 +13,23 @@ type CampaignRow = {
   created_via: string | null;
 };
 
+type RecommendationRow = {
+  id: string;
+  ad_account_id: string | null;
+  campaign_id: string | null;
+};
+
+type ActionRow = {
+  id: string;
+  ad_account_id: string | null;
+  campaign_id: string | null;
+  recommendation_id: string | null;
+};
+
+type IdRow = {
+  id: string;
+};
+
 async function fetchAllRows<T>(
   table: string,
   columns: string,
@@ -57,6 +74,10 @@ async function countRows(
   if (error) throw error;
 
   return count ?? 0;
+}
+
+function uniqueById<T extends IdRow>(rows: T[]): T[] {
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
 }
 
 function scopeClassification(
@@ -141,7 +162,7 @@ export async function GET(request: Request) {
       requestedScope === "campaign_data" ||
       requestedScope === "all_google_ads_data";
 
-    // Always derive organization scope from the stored request.
+    const isAllScope = requestedScope === "all_google_ads_data";
     const organizationId = deletionRequest.organization_id;
 
     const { data: accounts, error: accountsError } =
@@ -156,8 +177,6 @@ export async function GET(request: Request) {
     const accountRows = (accounts ?? []) as AccountRow[];
     const accountIds = accountRows.map((item) => item.id);
 
-    // Count every Google Ads connection in this organization,
-    // including connections not currently linked to an account.
     const { count: connectionCountResult, error: connectionError } =
       await supabaseAdmin
         .from("platform_connections")
@@ -176,11 +195,15 @@ export async function GET(request: Request) {
       accountIds,
     );
 
-    const campaignIds = campaigns.map((item) => item.id);
-
-    const importedCampaigns = campaigns.filter(
+    const importedCampaignRows = campaigns.filter(
       (item) => item.created_via === "google_ads",
-    ).length;
+    );
+
+    const importedCampaignIds = importedCampaignRows.map(
+      (item) => item.id,
+    );
+
+    const importedCampaigns = importedCampaignRows.length;
 
     const adCampinCampaigns = campaigns.filter(
       (item) => item.created_via === "adcampin",
@@ -189,17 +212,18 @@ export async function GET(request: Request) {
     const otherCampaigns =
       campaigns.length - importedCampaigns - adCampinCampaigns;
 
+    // Campaign children are counted only for campaigns actually deleted.
     const metricsCount = await countRows(
       "campaign_metrics",
       "campaign_id",
-      campaignIds,
+      importedCampaignIds,
     );
 
-    const adGroups = await fetchAllRows<{ id: string }>(
+    const adGroups = await fetchAllRows<IdRow>(
       "ad_groups",
       "id",
       "campaign_id",
-      campaignIds,
+      importedCampaignIds,
     );
 
     const adGroupIds = adGroups.map((item) => item.id);
@@ -228,6 +252,108 @@ export async function GET(request: Request) {
       accountIds,
     );
 
+    // Recommendations associated with imported campaigns are scrubbed
+    // for campaign_data and all_google_ads_data.
+    const campaignRecommendations =
+      await fetchAllRows<RecommendationRow>(
+        "ai_recommendations",
+        "id, ad_account_id, campaign_id",
+        "campaign_id",
+        importedCampaignIds,
+      );
+
+    // all_google_ads_data also scrubs account-linked recommendations,
+    // including recommendations that have no campaign reference.
+    const accountRecommendations = isAllScope
+      ? await fetchAllRows<RecommendationRow>(
+          "ai_recommendations",
+          "id, ad_account_id, campaign_id",
+          "ad_account_id",
+          accountIds,
+        )
+      : [];
+
+    const recommendations = uniqueById([
+      ...campaignRecommendations,
+      ...accountRecommendations,
+    ]);
+
+    const recommendationIds = recommendations.map(
+      (item) => item.id,
+    );
+
+    // Actions are included when directly linked to an imported campaign,
+    // linked to an affected recommendation, or linked to an account
+    // under the all_google_ads_data scope.
+    const campaignActions = await fetchAllRows<ActionRow>(
+      "ai_actions",
+      "id, ad_account_id, campaign_id, recommendation_id",
+      "campaign_id",
+      importedCampaignIds,
+    );
+
+    const recommendationActions = await fetchAllRows<ActionRow>(
+      "ai_actions",
+      "id, ad_account_id, campaign_id, recommendation_id",
+      "recommendation_id",
+      recommendationIds,
+    );
+
+    const accountActions = isAllScope
+      ? await fetchAllRows<ActionRow>(
+          "ai_actions",
+          "id, ad_account_id, campaign_id, recommendation_id",
+          "ad_account_id",
+          accountIds,
+        )
+      : [];
+
+    const actions = uniqueById([
+      ...campaignActions,
+      ...recommendationActions,
+      ...accountActions,
+    ]);
+
+    const actionIds = actions.map((item) => item.id);
+
+    const approvals = await fetchAllRows<IdRow>(
+      "approval_requests",
+      "id",
+      "action_id",
+      actionIds,
+    );
+
+    // Audit records can be linked directly to a campaign, directly
+    // to an account, or indirectly through an affected AI action.
+    const campaignAuditLogs = await fetchAllRows<IdRow>(
+      "audit_logs",
+      "id",
+      "campaign_id",
+      importedCampaignIds,
+    );
+
+    const accountAuditLogs = isAllScope
+      ? await fetchAllRows<IdRow>(
+          "audit_logs",
+          "id",
+          "ad_account_id",
+          accountIds,
+        )
+      : [];
+
+    const actionAuditLogs = await fetchAllRows<IdRow>(
+      "audit_logs",
+      "id",
+      "action_id",
+      actionIds,
+    );
+
+    const auditLogs = uniqueById([
+      ...campaignAuditLogs,
+      ...accountAuditLogs,
+      ...actionAuditLogs,
+    ]);
+
     return NextResponse.json(
       {
         success: true,
@@ -243,7 +369,11 @@ export async function GET(request: Request) {
             key: "google_ads_accounts",
             label: "Google Ads accounts",
             count: accountRows.length,
-            classification: "preserve_review",
+            classification: isAllScope
+              ? "anonymize_preserve"
+              : requestedScope === "connection_data"
+                ? "deactivate_preserve"
+                : "preserve",
           },
           {
             key: "google_ads_connections",
@@ -251,7 +381,7 @@ export async function GET(request: Request) {
             count: connectionCount,
             classification: scopeClassification(
               isConnectionScope,
-              "review",
+              "revoke",
             ),
           },
           {
@@ -260,52 +390,46 @@ export async function GET(request: Request) {
             count: importedCampaigns,
             classification: scopeClassification(
               isCampaignScope,
-              "review",
+              "delete",
             ),
           },
           {
             key: "adcampin_campaigns",
             label: "AdCampin-created campaigns",
             count: adCampinCampaigns,
-            classification: scopeClassification(
-              isCampaignScope,
-              "preserve_review",
-            ),
+            classification: "preserve",
           },
           {
             key: "other_campaigns",
             label: "Campaigns with other or unknown origin",
             count: otherCampaigns,
-            classification: scopeClassification(
-              isCampaignScope,
-              "review",
-            ),
+            classification: "preserve",
           },
           {
             key: "campaign_metrics",
-            label: "Campaign metrics",
+            label: "Imported campaign metrics",
             count: metricsCount,
             classification: scopeClassification(
               isCampaignScope,
-              "review",
+              "delete",
             ),
           },
           {
             key: "ad_groups",
-            label: "Campaign ad groups",
+            label: "Imported campaign ad groups",
             count: adGroups.length,
             classification: scopeClassification(
               isCampaignScope,
-              "review",
+              "delete",
             ),
           },
           {
             key: "ads",
-            label: "Campaign ads",
+            label: "Imported campaign ads",
             count: adsCount,
             classification: scopeClassification(
               isCampaignScope,
-              "review",
+              "delete",
             ),
           },
           {
@@ -314,7 +438,7 @@ export async function GET(request: Request) {
             count: operationsCount,
             classification: scopeClassification(
               isCampaignScope,
-              "preserve_review",
+              "scrub_preserve",
             ),
           },
           {
@@ -323,7 +447,43 @@ export async function GET(request: Request) {
             count: videoAssetsCount,
             classification: scopeClassification(
               isCampaignScope,
-              "review",
+              "delete",
+            ),
+          },
+          {
+            key: "ai_recommendations",
+            label: "AI recommendations",
+            count: recommendations.length,
+            classification: scopeClassification(
+              isCampaignScope,
+              "scrub_preserve",
+            ),
+          },
+          {
+            key: "ai_actions",
+            label: "AI actions",
+            count: actions.length,
+            classification: scopeClassification(
+              isCampaignScope,
+              "scrub_preserve",
+            ),
+          },
+          {
+            key: "approval_requests",
+            label: "Approval requests",
+            count: approvals.length,
+            classification: scopeClassification(
+              isCampaignScope,
+              "scrub_preserve",
+            ),
+          },
+          {
+            key: "audit_logs",
+            label: "Audit logs",
+            count: auditLogs.length,
+            classification: scopeClassification(
+              isCampaignScope,
+              "scrub_preserve",
             ),
           },
           {
@@ -335,11 +495,13 @@ export async function GET(request: Request) {
         ],
         safeguards: [
           "This endpoint performs SELECT queries only.",
-          "No customer records are deleted or modified.",
+          "No customer records are deleted or modified by this preview.",
           "The organization is derived from the stored deletion request.",
-          "Categories outside the requested scope are marked not_in_scope.",
-          "Google Ads account records are preserved as contextual references.",
-          "AdCampin-created campaigns and campaign operations require separate review.",
+          "Campaign metrics, ad groups and ads are counted only for imported Google Ads campaigns.",
+          "AI recommendations, actions, approvals and audit logs are retained with Google Ads-derived content scrubbed.",
+          "Google Ads account records are preserved; all_google_ads_data anonymizes account identifiers.",
+          "AdCampin-created campaigns and campaigns with other or unknown origin are preserved.",
+          "Google Ads campaign operation records are retained with sensitive identifiers scrubbed.",
           "Saved app-promotion drafts are preserved.",
           "Video-library source content and storage objects are not deletion targets.",
         ],
