@@ -140,6 +140,48 @@ export async function proxy(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
+    // Keep the configured administrator out of the customer application.
+    if (user?.email) {
+      const { data: adminSettings, error: adminSettingsError } =
+        await supabaseAdmin
+          .from("admin_settings")
+          .select("admin_email")
+          .eq("id", 1)
+          .single();
+
+      // Fail closed if administrator configuration cannot be verified.
+      if (adminSettingsError || !adminSettings?.admin_email) {
+        console.error(
+          "Administrator configuration unavailable in proxy:",
+          adminSettingsError
+        );
+
+        return new NextResponse(
+          "Authentication configuration is temporarily unavailable. Please try again later.",
+          { status: 503 }
+        );
+      }
+
+      const isConfiguredAdmin =
+        user.email.trim().toLowerCase() ===
+        adminSettings.admin_email.trim().toLowerCase();
+
+      if (
+        isConfiguredAdmin &&
+        (pathname.startsWith("/dashboard") || pathname === "/login")
+      ) {
+        const redirectResponse = NextResponse.redirect(
+          new URL("/admin", request.url)
+        );
+
+        response.cookies.getAll().forEach((cookie) => {
+          redirectResponse.cookies.set(cookie);
+        });
+
+        return redirectResponse;
+      }
+    }
+
     // Protect the entire dashboard.
     if (pathname.startsWith("/dashboard") && !user) {
       const redirectResponse = NextResponse.redirect(

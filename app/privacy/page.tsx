@@ -16,7 +16,7 @@ export default function PrivacyPage() {
           </p>
 
           <p className="mb-8 leading-7">
-            AdCampin ("we", "our", or "us") respects your privacy and is
+            AdCampin (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) respects your privacy and is
             committed to protecting your personal data. This Privacy Policy
             explains how we collect, use, store, disclose, retain and protect
             information when you use the AdCampin AI Ad Manager platform and
@@ -63,7 +63,7 @@ export default function PrivacyPage() {
 
           <p className="mb-4 leading-7">
             AdCampin allows users to voluntarily connect their Google Ads
-            accounts through Google's OAuth authorization process. When you
+            accounts through Google&apos;s OAuth authorization process. When you
             authorize this connection, AdCampin requests access to Google Ads
             data through the following Google Ads API scope:
           </p>
@@ -251,7 +251,7 @@ export default function PrivacyPage() {
 
             <li>
               <strong>OpenAI:</strong> processing content submitted to
-              AdCampin's AI-powered features, including campaign planning and
+              AdCampin&apos;s AI-powered features, including campaign planning and
               campaign-building inputs, relevant business profile and target
               audience information, campaign plans and configuration details,
               and messages submitted through the support and sales chat
@@ -281,7 +281,7 @@ export default function PrivacyPage() {
           </h3>
 
           <p className="mb-4 leading-7">
-            When users use AdCampin's AI features, information submitted for
+            When users use AdCampin&apos;s AI features, information submitted for
             those features may be sent to OpenAI for processing. Depending on
             the feature, this may include:
           </p>
@@ -313,14 +313,14 @@ export default function PrivacyPage() {
 
             <li>
               Messages submitted through the sales chat, relevant previous
-              messages in the same conversation, and the visitor's name where
+              messages in the same conversation, and the visitor&apos;s name where
               provided.
             </li>
           </ul>
 
           <p className="mb-4 leading-7">
             Contact details such as email addresses and phone numbers collected
-            through the sales chat are stored in AdCampin's application database
+            through the sales chat are stored in AdCampin&apos;s application database
             and are not intentionally included as separate fields in the OpenAI
             request. Information that a visitor chooses to include directly in a
             chat message may, however, be processed as part of that message.
@@ -331,13 +331,13 @@ export default function PrivacyPage() {
             and historical Google Ads campaign performance metrics are not
             included in the reviewed OpenAI requests. Google Ads account,
             campaign and performance records are stored and processed through
-            AdCampin's application infrastructure to provide the connected
+            AdCampin&apos;s application infrastructure to provide the connected
             Google Ads features.
           </p>
 
           <p className="mb-4 leading-7">
             The OpenAI usage-monitoring function retrieves account-level API
-            usage information for AdCampin's usage monitoring. It does not
+            usage information for AdCampin&apos;s usage monitoring. It does not
             submit user messages, business profiles or Google Ads information as
             part of that usage check.
           </p>
@@ -357,15 +357,15 @@ export default function PrivacyPage() {
             AdCampin configures its Responses API requests with the store
             parameter set to false to prevent the API from saving response
             objects as application state for later retrieval. This setting
-            does not disable OpenAI's separate abuse-monitoring processes.
+            does not disable OpenAI&apos;s separate abuse-monitoring processes.
           </p>
 
           <p className="mb-4 leading-7">
-            Under OpenAI's standard API data retention practices, abuse
+            Under OpenAI&apos;s standard API data retention practices, abuse
             monitoring logs may contain prompts, responses and related
             metadata and are retained for up to 30 days, unless a longer
             retention period is required by law or reasonably necessary to
-            protect OpenAI's services or others from harm. Different
+            protect OpenAI&apos;s services or others from harm. Different
             retention arrangements, including Zero Data Retention or
             Modified Abuse Monitoring, require OpenAI approval. AdCampin
             does not claim to have either arrangement unless separately
@@ -527,7 +527,7 @@ export default function PrivacyPage() {
           </p>
 
           <p className="mb-8 leading-7">
-            Removing AdCampin's stored credentials through the disconnect
+            Removing AdCampin&apos;s stored credentials through the disconnect
             feature does not necessarily revoke the authorization granted within
             your Google Account. You can separately review and manage
             third-party application access through your Google Account settings.
@@ -583,7 +583,7 @@ export default function PrivacyPage() {
           {/* 11. CHILDREN */}
 
           <h2 className="mb-4 mt-12 text-2xl font-semibold text-gray-900 dark:text-white">
-            11. Children's Privacy
+            11. Children&apos;s Privacy
           </h2>
 
           <p className="mb-8 leading-7">
@@ -602,7 +602,7 @@ export default function PrivacyPage() {
           <p className="mb-8 leading-7">
             We may update this Privacy Policy periodically to reflect changes in
             our services, data practices or legal requirements. When changes are
-            made, we will update the "Last updated" date at the top of this
+            made, we will update the &quot;Last updated&quot; date at the top of this
             page. Where required, we will provide additional notice or request
             consent for material changes.
           </p>

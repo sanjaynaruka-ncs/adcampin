@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type Organization = {
   id: string;
@@ -11,6 +12,33 @@ export async function getOrCreateOrganization(
   supabase: SupabaseClient,
   userId: string
 ) {
+  // The configured administrator must never enter the customer organization flow.
+  const { data: authUserResult, error: authUserError } =
+    await supabaseAdmin.auth.admin.getUserById(userId);
+
+  if (authUserError || !authUserResult.user) {
+    throw new Error("Unable to verify user before loading organization.");
+  }
+
+  const { data: adminSettings, error: adminSettingsError } =
+    await supabaseAdmin
+      .from("admin_settings")
+      .select("admin_email")
+      .eq("id", 1)
+      .single();
+
+  if (adminSettingsError || !adminSettings?.admin_email) {
+    throw new Error("Unable to verify administrator configuration.");
+  }
+
+  const isConfiguredAdmin =
+    authUserResult.user.email?.trim().toLowerCase() ===
+    adminSettings.admin_email.trim().toLowerCase();
+
+  if (isConfiguredAdmin) {
+    throw new Error("Administrator accounts cannot access customer organizations.");
+  }
+
   // First, check whether the user already belongs to an organization.
   const { data: membership, error: membershipError } = await supabase
     .from("organization_members")

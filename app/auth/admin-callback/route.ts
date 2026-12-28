@@ -8,7 +8,9 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
 
   if (!code) {
-    return NextResponse.redirect(new URL("/", origin));
+    return NextResponse.redirect(
+      new URL("/admin/login?error=Google%20authentication%20failed.", origin)
+    );
   }
 
   const supabase = await getSupabaseServerClient();
@@ -17,7 +19,12 @@ export async function GET(request: Request) {
 
   if (error) {
     console.error("Admin OAuth callback error:", error);
-    return NextResponse.redirect(new URL("/", origin));
+    return NextResponse.redirect(
+      new URL(
+        `/admin/login?error=${encodeURIComponent(error.message)}`,
+        origin
+      )
+    );
   }
 
   try {
@@ -26,9 +33,15 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL("/admin", origin));
   } catch (error) {
     console.error("Admin authorization denied:", error);
-
     await supabase.auth.signOut();
 
-    return NextResponse.redirect(new URL("/", origin));
+    return NextResponse.redirect(
+      new URL(
+        `/admin/login?error=${encodeURIComponent(
+          error instanceof Error ? error.message : "Administrator access denied."
+        )}`,
+        origin
+      )
+    );
   }
 }

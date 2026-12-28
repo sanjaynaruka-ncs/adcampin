@@ -1,12 +1,15 @@
-
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
-export default function AdminLoginPage() {
+function AdminLoginContent() {
+  const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+
+  const displayMessage = message || searchParams.get("error") || "";
 
   async function handleGoogleLogin() {
     setLoading(true);
@@ -39,9 +42,9 @@ export default function AdminLoginPage() {
           Secure administrator authentication.
         </p>
 
-        {message && (
+        {displayMessage && (
           <p className="mt-6 rounded-lg border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-300">
-            {message}
+            {displayMessage}
           </p>
         )}
 
@@ -55,5 +58,19 @@ export default function AdminLoginPage() {
         </button>
       </div>
     </main>
+  );
+}
+
+export default function AdminLoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-slate-950 text-white">
+          Loading...
+        </main>
+      }
+    >
+      <AdminLoginContent />
+    </Suspense>
   );
 }

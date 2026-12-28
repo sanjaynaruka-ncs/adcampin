@@ -33,10 +33,53 @@ export async function GET(request: Request) {
 
   if (error) {
     console.error("Supabase OAuth callback error:", error);
-
     return NextResponse.redirect(
       new URL(
         `/login?error=${encodeURIComponent(error.message)}`,
+        origin
+      )
+    );
+  }
+
+  // The configured administrator must never enter the customer login flow.
+  const {
+    data: { user: authenticatedUser },
+    error: authenticatedUserError,
+  } = await supabase.auth.getUser();
+
+  if (authenticatedUserError || !authenticatedUser) {
+    await supabase.auth.signOut();
+    return NextResponse.redirect(
+      new URL("/login?error=Unable%20to%20verify%20your%20account.", origin)
+    );
+  }
+
+  const { data: adminSettings, error: adminSettingsError } =
+    await supabaseAdmin
+      .from("admin_settings")
+      .select("admin_email")
+      .eq("id", 1)
+      .single();
+
+  if (adminSettingsError || !adminSettings) {
+    console.error("Unable to verify administrator configuration:", adminSettingsError);
+    await supabase.auth.signOut();
+    return NextResponse.redirect(
+      new URL("/login?error=Account%20verification%20is%20temporarily%20unavailable.", origin)
+    );
+  }
+
+  const isConfiguredAdmin =
+    authenticatedUser.email?.trim().toLowerCase() ===
+    adminSettings.admin_email?.trim().toLowerCase();
+
+  if (isConfiguredAdmin) {
+    await supabase.auth.signOut();
+    return NextResponse.redirect(
+      new URL(
+        `/admin/login?error=${encodeURIComponent(
+          "Please use the administrator login."
+        )}`,
         origin
       )
     );
