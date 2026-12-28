@@ -906,6 +906,18 @@ export default function SettingsContent({
   const [googleAdsDisconnectConfirm, setGoogleAdsDisconnectConfirm] =
     useState(false);
 
+  const [googleAdsDeletionScope, setGoogleAdsDeletionScope] =
+    useState<"connection_data" | "campaign_data" | "all_google_ads_data">(
+      "connection_data"
+    );
+  const [googleAdsDeletionNotes, setGoogleAdsDeletionNotes] = useState("");
+  const [googleAdsDeletionSubmitting, setGoogleAdsDeletionSubmitting] =
+    useState(false);
+  const [googleAdsDeletionSubmitted, setGoogleAdsDeletionSubmitted] =
+    useState(false);
+  const [googleAdsDeletionMessage, setGoogleAdsDeletionMessage] =
+    useState("");
+
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab");
 
@@ -969,6 +981,53 @@ export default function SettingsContent({
       );
     } finally {
       setGoogleAdsDisconnecting(false);
+    }
+  }
+
+    async function submitGoogleAdsDeletionRequest() {
+    setGoogleAdsDeletionSubmitting(true);
+    setGoogleAdsDeletionMessage("");
+
+    try {
+      const response = await fetch(
+        "/api/ad-manager/google/data-deletion-request",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestedScope: googleAdsDeletionScope,
+            requestNotes: googleAdsDeletionNotes,
+          }),
+        }
+      );
+
+      const result = await readApiResponse(
+        response,
+        "Google Ads data deletion request"
+      );
+
+      if (!result.success) {
+        throw new Error(
+          result.error || "Unable to submit the deletion request."
+        );
+      }
+
+      setGoogleAdsDeletionSubmitted(true);
+      setGoogleAdsDeletionNotes("");
+      setGoogleAdsDeletionMessage(
+        result.message ||
+          "Your deletion request has been submitted for verification. No data has been deleted."
+      );
+    } catch (error) {
+      setGoogleAdsDeletionMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to submit your deletion request."
+      );
+    } finally {
+      setGoogleAdsDeletionSubmitting(false);
     }
   }
 
@@ -2750,6 +2809,108 @@ async function handlePmaxImageUpload(
                   {googleAdsActionMessage}
                 </p>
               )}
+          </section>
+
+                    <section className={cardClass}>
+            <h2 className="text-xl font-bold">
+              Request Google Ads Data Deletion
+            </h2>
+
+            <p className={`${helpClass} mt-2`}>
+              You can request deletion of Google Ads information stored in
+              AdCampin. Your request will be reviewed and verified before
+              any deletion takes place.
+            </p>
+
+            <div className="mt-6 space-y-5">
+              <div>
+                <label
+                  htmlFor="google-ads-deletion-scope"
+                  className={labelClass}
+                >
+                  What would you like us to delete?
+                </label>
+
+                <select
+                  id="google-ads-deletion-scope"
+                  className={inputClass}
+                  value={googleAdsDeletionScope}
+                  disabled={googleAdsDeletionSubmitted}
+                  onChange={(event) =>
+                    setGoogleAdsDeletionScope(
+                      event.target.value as
+                        | "connection_data"
+                        | "campaign_data"
+                        | "all_google_ads_data"
+                    )
+                  }
+                >
+                  <option value="connection_data">
+                    Google Ads connection data only
+                  </option>
+                  <option value="campaign_data">
+                    Imported Google Ads campaigns and related data
+                  </option>
+                  <option value="all_google_ads_data">
+                    All Google Ads data and connection
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="google-ads-deletion-notes"
+                  className={labelClass}
+                >
+                  Additional information (optional)
+                </label>
+
+                <textarea
+                  id="google-ads-deletion-notes"
+                  className={`${inputClass} resize-y`}
+                  rows={3}
+                  maxLength={2000}
+                  value={googleAdsDeletionNotes}
+                  disabled={googleAdsDeletionSubmitted}
+                  onChange={(event) =>
+                    setGoogleAdsDeletionNotes(event.target.value)
+                  }
+                  placeholder="Provide any additional details about your request."
+                />
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-500/20 dark:bg-amber-500/5 dark:text-amber-200">
+                Submitting this request does not immediately delete your
+                information. AdCampin will verify your request before
+                processing it.
+              </div>
+
+              {googleAdsDeletionMessage && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                >
+                  {googleAdsDeletionMessage}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={submitGoogleAdsDeletionRequest}
+                disabled={
+                  googleAdsDeletionSubmitting ||
+                  googleAdsDeletionSubmitted
+                }
+                className="inline-flex items-center justify-center rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {googleAdsDeletionSubmitting
+                  ? "Submitting request..."
+                  : googleAdsDeletionSubmitted
+                    ? "Request submitted"
+                    : "Submit Data Deletion Request"}
+              </button>
+            </div>
           </section>
 
           <section className="rounded-3xl border border-blue-100 bg-blue-50 p-6 dark:border-blue-500/20 dark:bg-blue-500/5">
