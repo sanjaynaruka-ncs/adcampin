@@ -54,9 +54,12 @@ export async function requireAdmin() {
     const clientIp =
       forwardedFor?.split(",")[0]?.trim() || realIp?.trim();
 
-    const allowedIp = String(settings.allowed_ip).trim();
+    const allowedIPs = [
+      "49.36.239.241",
+      "2405:201:5c0e:30b5:a9d1:8b78:9634:c97f",
+    ];
 
-    if (!clientIp || clientIp !== allowedIp) {
+    if (!clientIp || !allowedIPs.includes(clientIp)) {
       throw new Error("IP address not allowed");
     }
   }
