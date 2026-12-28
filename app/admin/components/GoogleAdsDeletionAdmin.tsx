@@ -93,6 +93,10 @@ export default function GoogleAdsDeletionAdmin() {
   const [previewErrors, setPreviewErrors] = useState<
     Record<string, string>
   >({});
+  const [processingRequestId, setProcessingRequestId] = useState("");
+  const [processResults, setProcessResults] = useState<
+    Record<string, string>
+  >({});
 
   const loadRequests = useCallback(async () => {
     setError("");
@@ -170,6 +174,85 @@ export default function GoogleAdsDeletionAdmin() {
       }));
     } finally {
       setPreviewLoadingId("");
+    }
+  };
+
+    const processDeletion = async (item: DeletionRequest) => {
+    const preview = previews[item.id];
+
+    if (
+      item.status !== "processing" ||
+      !preview ||
+      !preview.success ||
+      !preview.previewOnly
+    ) {
+      return;
+    }
+
+    const inventorySummary = preview.inventory
+      .map(
+        (entry) =>
+          `${entry.label}: ${entry.count} (${formatLabel(entry.classification)})`,
+      )
+      .join("\n");
+
+    const campaignWarning =
+      item.requested_scope === "campaign_data"
+        ? "\n\nIMPORTANT: The Google Ads connection remains active. A future sync may import campaign data again."
+        : "";
+
+    const confirmed = window.confirm(
+      `You are about to permanently process this verified Google Ads deletion request.\n\nScope: ${formatLabel(item.requested_scope)}\n\nImpact preview:\n${inventorySummary}${campaignWarning}\n\nThis action cannot be undone. Continue?`,
+    );
+
+    if (!confirmed) return;
+
+    setProcessingRequestId(item.id);
+    setProcessResults((current) => ({
+      ...current,
+      [item.id]: "",
+    }));
+
+    try {
+      const response = await fetch(
+        "/api/admin/google-ads-deletion-process",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ requestId: item.id }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.error || "Unable to process deletion request.",
+        );
+      }
+
+      setProcessResults((current) => ({
+        ...current,
+        [item.id]: JSON.stringify(result.result, null, 2),
+      }));
+
+      setPreviews((current) => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
+
+      await loadRequests();
+    } catch (err: unknown) {
+      setProcessResults((current) => ({
+        ...current,
+        [item.id]:
+          err instanceof Error
+            ? `ERROR: ${err.message}`
+            : "ERROR: Unable to process deletion request.",
+      }));
+    } finally {
+      setProcessingRequestId("");
     }
   };
 
@@ -448,14 +531,36 @@ export default function GoogleAdsDeletionAdmin() {
                           </ul>
                         </div>
                       </div>
-                    ) : null}
-                  </div>
-                )}
+                      ) : null}
+
+                      {item.status === "processing" &&
+                      previews[item.id]?.success &&
+                      previews[item.id]?.previewOnly ? (
+                        <button
+                          type="button"
+                          onClick={() => void processDeletion(item)}
+                          disabled={processingRequestId === item.id}
+                          className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {processingRequestId === item.id
+                            ? "Processing deletion..."
+                            : "Process verified deletion"}
+                        </button>
+                      ) : null}
+
+                      {processResults[item.id] ? (
+                        <pre className="overflow-x-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                          {processResults[item.id]}
+                        </pre>
+                      ) : null}
+                    </div>
+                  )}
 
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
-                  No deletion action is available on this screen.
-                  Verification and data-impact review must be completed
-                  before any deletion process is implemented.
+                  Deletion is available only for verified requests moved
+                  to Processing. Review the impact preview carefully.
+                  Processing requires an explicit confirmation and is
+                  permanent.
                 </div>
               </div>
             ))}

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "../../../../lib/supabase-server";
-import { getGoogleAdsConnection } from "../../../../lib/ad-manager/google/google-ads-connection";
+import {
+  getGoogleAdsConnection,
+  assertGoogleAdsCampaignDataNotSuppressed,
+} from "../../../../lib/ad-manager/google/google-ads-connection";
 import { uploadYouTubeVideoToGoogleAds } from "../../../../lib/ad-manager/google/youtube-video-upload";
 
 export const runtime = "nodejs";
@@ -248,6 +251,12 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+      if (!organizationId) {
+        throw new Error("Organization ID is required.");
+      }
+
+      await assertGoogleAdsCampaignDataNotSuppressed(organizationId);
+
 
     // -----------------------------------------------------------------------
     // 4. Retrieve the connected Google Ads credentials.

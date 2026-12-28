@@ -344,6 +344,7 @@ export async function POST() {
     let accountsSynced = 0;
     let campaignsSynced = 0;
     let campaignsMarkedRemoved = 0;
+    let suppressedAccounts = 0;
     const errors: string[] = [];
 
     for (const account of adAccounts) {
@@ -357,6 +358,55 @@ export async function POST() {
           customerId,
           account.login_customer_id ?? null
         );
+
+        const {
+          data: campaignSuppression,
+          error: suppressionError,
+        } = await supabaseAdmin
+          .from("google_ads_campaign_data_suppressions")
+          .select("organization_id")
+          .eq("organization_id", organizationId)
+          .maybeSingle();
+
+        if (suppressionError) {
+          throw new Error(
+            `Campaign suppression check failed: ${suppressionError.message}`
+          );
+        }
+
+        if (campaignSuppression) {
+          await assertGoogleAdsSyncMayPersist(
+            organizationId,
+            connection.id
+          );
+
+          const { error: accountUpdateError } = await supabaseAdmin
+            .from("ad_accounts")
+            .update({
+              ...(customer
+                ? {
+                    account_name:
+                      customer.descriptiveName ?? account.account_name ?? null,
+                    currency_code:
+                      customer.currencyCode ?? account.currency_code ?? null,
+                    timezone:
+                      customer.timeZone ?? account.timezone ?? null,
+                  }
+                : {}),
+              last_synced_at: new Date().toISOString(),
+            })
+            .eq("id", account.id)
+            .eq("organization_id", organizationId);
+
+          if (accountUpdateError) {
+            throw new Error(
+              `Suppressed account metadata update failed: ${accountUpdateError.message}`
+            );
+          }
+          accountsSynced += 1;
+          suppressedAccounts += 1;
+          continue;
+        }
 
         console.log("[Google Ads Sync] Fetching campaigns:", customerId);
 
@@ -653,6 +703,8 @@ export async function POST() {
       accounts_synced: accountsSynced,
       campaigns_synced: campaignsSynced,
       campaigns_marked_removed: campaignsMarkedRemoved,
+      campaign_data_suppressed: suppressedAccounts > 0,
+      suppressed_accounts: suppressedAccounts,
       errors,
     });
   } catch (error) {

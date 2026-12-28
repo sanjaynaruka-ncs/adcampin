@@ -7,6 +7,7 @@ import { getGoogleAdsConnection } from "../../../../../lib/ad-manager/google/goo
 import { buildCampaignStatusOperation } from "../../../../../lib/ad-manager/google/campaign-status";
 import { verifyGoogleAdsCampaignStatus } from "../../../../../lib/ad-manager/google/campaign-status-verification";
 import { supabaseAdmin } from "../../../../../lib/supabase-admin";
+import { assertGoogleAdsCampaignDataNotSuppressed } from "../../../../../lib/ad-manager/google/google-ads-connection";
 
 export async function POST(request: Request) {
   try {
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
 
     const { data: campaign, error: campaignError } = await supabase
       .from("ad_manager_campaigns")
-      .select("id, ad_account_id, external_campaign_id, status")
+      .select("id, ad_account_id, external_campaign_id, status, created_via")
       .eq("id", campaignId)
       .maybeSingle();
 
@@ -122,6 +123,10 @@ export async function POST(request: Request) {
         { success: false, error: operation.error },
         { status: 400 },
       );
+    }
+
+    if (campaign.created_via === "google_ads") {
+      await assertGoogleAdsCampaignDataNotSuppressed(organizationId);
     }
 
     await googleAdsRequest(

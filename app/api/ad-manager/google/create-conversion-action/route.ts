@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "../../../../../lib/supabase-server";
 import { getOrCreateOrganization } from "../../../../../lib/ad-manager/organization";
-import { getGoogleAdsConnection } from "../../../../../lib/ad-manager/google/google-ads-connection";
+import {
+  getGoogleAdsConnection,
+  assertGoogleAdsAccessNotSuspended,
+} from "../../../../../lib/ad-manager/google/google-ads-connection";
 import { googleAdsRequest } from "../../../../../lib/ad-manager/google/client";
 import {
   verifyConversionTracking,
@@ -290,6 +293,8 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
+
+    await assertGoogleAdsAccessNotSuspended(organizationId);
 
     // 8. Create the approved conversion action.
     // This action is deliberately secondary and is not enabled for bidding.

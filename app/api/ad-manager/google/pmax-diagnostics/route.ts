@@ -2,7 +2,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServerClient } from "../../../../../lib/supabase-server";
 import { getOrCreateOrganization } from "../../../../../lib/ad-manager/organization";
-import { getGoogleAdsConnection } from "../../../../../lib/ad-manager/google/google-ads-connection";
+import {
+  getGoogleAdsConnection,
+  assertGoogleAdsCampaignDataNotSuppressed,
+} from "../../../../../lib/ad-manager/google/google-ads-connection";
 import { googleAdsRequest } from "../../../../../lib/ad-manager/google/client";
 
 type SearchBatch = {
@@ -162,7 +165,10 @@ export async function POST(request: NextRequest) {
       WHERE asset_group.resource_name = '${assetGroupResourceName}'
     `;
 
+    await assertGoogleAdsCampaignDataNotSuppressed(organizationId);
+
     const assetGroupResponse = await googleAdsRequest<SearchBatch[]>(
+
       connection.refreshToken,
       customerId,
       "googleAds:searchStream",
@@ -198,6 +204,8 @@ export async function POST(request: NextRequest) {
       FROM asset_group_asset
       WHERE asset_group_asset.asset_group = '${assetGroupResourceName}'
     `;
+
+    await assertGoogleAdsCampaignDataNotSuppressed(organizationId);
 
     const assetResponse = await googleAdsRequest<SearchBatch[]>(
       connection.refreshToken,
@@ -248,18 +256,22 @@ export async function POST(request: NextRequest) {
         `
       : "";
 
-    const imageAssetsResponse = imageAssetsQuery
-      ? await googleAdsRequest<SearchBatch[]>(
-          connection.refreshToken,
-          customerId,
-          "googleAds:searchStream",
-          {
-            method: "POST",
-            body: JSON.stringify({ query: imageAssetsQuery }),
-            loginCustomerId: adAccount.login_customer_id ?? null,
-          }
-        )
-      : [];
+    let imageAssetsResponse: SearchBatch[] = [];
+
+    if (imageAssetsQuery) {
+      await assertGoogleAdsCampaignDataNotSuppressed(organizationId);
+
+      imageAssetsResponse = await googleAdsRequest<SearchBatch[]>(
+        connection.refreshToken,
+        customerId,
+        "googleAds:searchStream",
+        {
+          method: "POST",
+          body: JSON.stringify({ query: imageAssetsQuery }),
+          loginCustomerId: adAccount.login_customer_id ?? null,
+        }
+      );
+    }
 
     const imageAssets = getRows(imageAssetsResponse)
       .map((row) => row.asset)
