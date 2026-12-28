@@ -17,7 +17,7 @@ type DeletionRequest = {
   requested_by?: string | null;
   requested_scope: string;
   status: string;
-  reason?: string | null;
+  request_notes?: string | null;
   admin_notes?: string | null;
   created_at?: string | null;
   verified_at?: string | null;
@@ -91,6 +91,10 @@ export default function GoogleAdsDeletionAdmin() {
     Record<string, ImpactPreview>
   >({});
   const [previewErrors, setPreviewErrors] = useState<
+    Record<string, string>
+  >({});
+  const [statusUpdatingId, setStatusUpdatingId] = useState("");
+  const [statusMessages, setStatusMessages] = useState<
     Record<string, string>
   >({});
   const [processingRequestId, setProcessingRequestId] = useState("");
@@ -174,6 +178,84 @@ export default function GoogleAdsDeletionAdmin() {
       }));
     } finally {
       setPreviewLoadingId("");
+    }
+  };
+
+    const updateRequestStatus = async (
+    item: DeletionRequest,
+    nextStatus: "verified" | "processing" | "rejected",
+  ) => {
+    const actionLabels: Record<string, string> = {
+      verified: "verify this customer deletion request",
+      processing: "move this request to Processing",
+      rejected: "reject this customer deletion request",
+    };
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${actionLabels[nextStatus]}?\n\nRequest ID: ${item.id}\n\nThis action will NOT delete customer data.`,
+    );
+
+    if (!confirmed) return;
+
+    const adminNotes = window.prompt(
+      "Optional admin note for the audit history:",
+      item.admin_notes ?? "",
+    );
+
+    if (adminNotes === null) return;
+
+    setStatusUpdatingId(item.id);
+    setStatusMessages((current) => ({
+      ...current,
+      [item.id]: "",
+    }));
+
+    try {
+      const response = await fetch(
+        "/api/admin/google-ads-deletion-requests",
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestId: item.id,
+            status: nextStatus,
+            adminNotes,
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.error || "Unable to update deletion request status.",
+        );
+      }
+
+      setPreviews((current) => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
+
+      setStatusMessages((current) => ({
+        ...current,
+        [item.id]: result.message || "Request status updated successfully.",
+      }));
+
+      await loadRequests();
+    } catch (err: unknown) {
+      setStatusMessages((current) => ({
+        ...current,
+        [item.id]:
+          err instanceof Error
+            ? `ERROR: ${err.message}`
+            : "ERROR: Unable to update request status.",
+      }));
+    } finally {
+      setStatusUpdatingId("");
     }
   };
 
@@ -396,10 +478,10 @@ export default function GoogleAdsDeletionAdmin() {
                   </span>
                 </div>
 
-                {item.reason ? (
+                {item.request_notes ? (
                   <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-white/5 dark:text-slate-300">
                     <span className="font-semibold">Customer note: </span>
-                    {item.reason}
+                    {item.request_notes}
                   </div>
                 ) : null}
 
@@ -408,6 +490,79 @@ export default function GoogleAdsDeletionAdmin() {
                     <span className="font-semibold">Admin notes: </span>
                     {item.admin_notes}
                   </div>
+                ) : null}
+
+                {item.request_notes ? (
+                  <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-white/5 dark:text-slate-300">
+                    <span className="font-semibold">Customer note: </span>
+                    {item.request_notes}
+                  </div>
+                ) : null}
+
+                {item.status === "pending_verification" && (
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateRequestStatus(item, "verified")
+                      }
+                      disabled={statusUpdatingId === item.id}
+                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {statusUpdatingId === item.id
+                        ? "Updating..."
+                        : "Verify Request"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateRequestStatus(item, "rejected")
+                      }
+                      disabled={statusUpdatingId === item.id}
+                      className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Reject Request
+                    </button>
+                  </div>
+                )}
+
+                {item.status === "verified" && (
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateRequestStatus(item, "processing")
+                      }
+                      disabled={statusUpdatingId === item.id}
+                      className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {statusUpdatingId === item.id
+                        ? "Updating..."
+                        : "Move to Processing"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateRequestStatus(item, "rejected")
+                      }
+                      disabled={statusUpdatingId === item.id}
+                      className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Reject Request
+                    </button>
+                  </div>
+                )}
+
+                {statusMessages[item.id] ? (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                  >
+                    {statusMessages[item.id]}
+                  </p>
                 ) : null}
 
                 <div>
