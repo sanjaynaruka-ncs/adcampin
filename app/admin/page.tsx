@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+
+import { cookies, headers } from "next/headers";
 
 import { requireAdmin } from "@/lib/admin-auth";
 
@@ -358,32 +359,46 @@ async function apiFetch<T extends ApiResult>(
 ): Promise<T | null> {
   try {
     const cookieStore = await cookies();
+    const requestHeaders = await headers();
 
     const cookieHeader = cookieStore
       .getAll()
       .map(({ name, value }) => `${name}=${value}`)
       .join("; ");
 
-    const baseUrl =
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      "http://localhost:3000";
+    const host =
+      requestHeaders.get("x-forwarded-host") ||
+      requestHeaders.get("host");
 
-    const response = await fetch(
-      `${baseUrl}${path}`,
-      {
-        cache: "no-store",
-        headers: {
-          Cookie: cookieHeader,
-        },
+    if (!host) {
+      console.error("Admin API fetch failed: request host unavailable.");
+      return null;
+    }
+
+    const protocol =
+      requestHeaders.get("x-forwarded-proto") || "https";
+
+    const baseUrl = `${protocol}://${host}`;
+
+    const response = await fetch(`${baseUrl}${path}`, {
+      cache: "no-store",
+      headers: {
+        Cookie: cookieHeader,
       },
-    );
+    });
 
     if (!response.ok) {
+      console.error(
+        `Admin API request failed: ${path}`,
+        response.status,
+        await response.text(),
+      );
       return null;
     }
 
     return response.json();
-  } catch {
+  } catch (error) {
+    console.error("Admin API fetch exception:", error);
     return null;
   }
 }
