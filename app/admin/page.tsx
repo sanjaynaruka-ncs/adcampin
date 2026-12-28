@@ -380,10 +380,19 @@ async function apiFetch<T extends ApiResult>(
 
     const baseUrl = `${protocol}://${host}`;
 
+    const forwardedFor = requestHeaders.get("x-forwarded-for");
+    const realIp = requestHeaders.get("x-real-ip");
+
     const response = await fetch(`${baseUrl}${path}`, {
       cache: "no-store",
       headers: {
         Cookie: cookieHeader,
+        ...(forwardedFor
+          ? { "x-forwarded-for": forwardedFor }
+          : {}),
+        ...(realIp
+          ? { "x-real-ip": realIp }
+          : {}),
       },
     });
 
