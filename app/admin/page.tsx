@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-
 import { cookies, headers } from "next/headers";
 
 import { requireAdmin } from "@/lib/admin-auth";
@@ -10,6 +9,7 @@ import SupportTicketsAdmin from "./components/SupportTicketsAdmin";
 import AffiliatesAdmin from "./components/AffiliatesAdmin";
 import BlogsAdmin from "./components/BlogsAdmin";
 import GoogleAdsDeletionAdmin from "./components/GoogleAdsDeletionAdmin";
+import { getAdminOverviewData } from "@/lib/admin-overview";
 
 type Section =
   | "overview"
@@ -412,10 +412,13 @@ async function apiFetch<T extends ApiResult>(
   }
 }
 
-async function getOverview() {
-  return apiFetch<OverviewResponse>(
-    "/api/admin/overview",
-  );
+async function getOverview(): Promise<OverviewResponse | null> {
+  try {
+    return await getAdminOverviewData();
+  } catch (error) {
+    console.error("Admin Overview Load Error:", error);
+    return null;
+  }
 }
 
 async function renderOverview() {
