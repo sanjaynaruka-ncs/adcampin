@@ -71,9 +71,22 @@ async function countRows(
     .select("id", { count: "exact", head: true })
     .in(column, values);
 
-  if (error) throw error;
+    if (error) {
+      console.error("[Deletion Preview] Count query failed:", {
+        table,
+        column,
+        values,
+        error,
+        errorMessage: error.message,
+        errorCode: error.code,
+        errorDetails: error.details,
+        errorHint: error.hint,
+      });
 
-  return count ?? 0;
+      throw error;
+    }
+
+    return count ?? 0;
 }
 
 function uniqueById<T extends IdRow>(rows: T[]): T[] {
@@ -88,8 +101,12 @@ function scopeClassification(
 }
 
 export async function GET(request: Request) {
+  let previewStep = "Admin authorization";
+
   try {
     await requireAdmin();
+
+    previewStep = "Reading deletion request";
 
     const requestId = new URL(request.url).searchParams.get("requestId");
 
@@ -165,6 +182,7 @@ export async function GET(request: Request) {
     const isAllScope = requestedScope === "all_google_ads_data";
     const organizationId = deletionRequest.organization_id;
 
+    previewStep = "Loading Google Ads accounts";
     const { data: accounts, error: accountsError } =
       await supabaseAdmin
         .from("ad_accounts")
@@ -177,6 +195,7 @@ export async function GET(request: Request) {
     const accountRows = (accounts ?? []) as AccountRow[];
     const accountIds = accountRows.map((item) => item.id);
 
+    previewStep = "Counting Google Ads connections";
     const { count: connectionCountResult, error: connectionError } =
       await supabaseAdmin
         .from("platform_connections")
@@ -188,6 +207,7 @@ export async function GET(request: Request) {
 
     const connectionCount = connectionCountResult ?? 0;
 
+    previewStep = "Loading campaigns";
     const campaigns = await fetchAllRows<CampaignRow>(
       "ad_manager_campaigns",
       "id, created_via",
@@ -213,12 +233,14 @@ export async function GET(request: Request) {
       campaigns.length - importedCampaigns - adCampinCampaigns;
 
     // Campaign children are counted only for campaigns actually deleted.
+    previewStep = "Counting campaign metrics";
     const metricsCount = await countRows(
       "campaign_metrics",
       "campaign_id",
       importedCampaignIds,
     );
 
+    previewStep = "Loading ad groups";
     const adGroups = await fetchAllRows<IdRow>(
       "ad_groups",
       "id",
@@ -228,17 +250,39 @@ export async function GET(request: Request) {
 
     const adGroupIds = adGroups.map((item) => item.id);
 
+    previewStep = "Counting ads";
     const adsCount = await countRows(
       "ads",
       "ad_group_id",
       adGroupIds,
     );
 
+    previewStep = "Counting campaign operations";
     const operationsCount = await countRows(
       "google_ads_campaign_operations",
       "ad_account_id",
       accountIds,
     );
+
+        const videoAssetProbe = await supabaseAdmin
+      .from("google_ads_video_assets")
+      .select("id")
+      .limit(1);
+
+    console.log("[Deletion Preview] Video asset probe:", {
+      data: videoAssetProbe.data,
+      error: videoAssetProbe.error,
+      status: videoAssetProbe.status,
+      statusText: videoAssetProbe.statusText,
+    });
+
+    previewStep = "Counting video assets";
+
+    console.log("[Deletion Preview] Video asset count input:", {
+      organizationId,
+      accountIds,
+      accountIdsLength: accountIds.length,
+    });
 
     const videoAssetsCount = await countRows(
       "google_ads_video_assets",
@@ -246,6 +290,11 @@ export async function GET(request: Request) {
       accountIds,
     );
 
+    console.log("[Deletion Preview] Video asset count result:", {
+      videoAssetsCount,
+    });
+
+    previewStep = "Counting app promotion drafts";
     const draftsCount = await countRows(
       "app_promotion_drafts",
       "ad_account_id",
@@ -254,6 +303,7 @@ export async function GET(request: Request) {
 
     // Recommendations associated with imported campaigns are scrubbed
     // for campaign_data and all_google_ads_data.
+    previewStep = "Loading campaign recommendations";
     const campaignRecommendations =
       await fetchAllRows<RecommendationRow>(
         "ai_recommendations",
@@ -264,6 +314,7 @@ export async function GET(request: Request) {
 
     // all_google_ads_data also scrubs account-linked recommendations,
     // including recommendations that have no campaign reference.
+    previewStep = "Loading account recommendations";
     const accountRecommendations = isAllScope
       ? await fetchAllRows<RecommendationRow>(
           "ai_recommendations",
@@ -285,6 +336,7 @@ export async function GET(request: Request) {
     // Actions are included when directly linked to an imported campaign,
     // linked to an affected recommendation, or linked to an account
     // under the all_google_ads_data scope.
+    previewStep = "Loading campaign actions";
     const campaignActions = await fetchAllRows<ActionRow>(
       "ai_actions",
       "id, ad_account_id, campaign_id, recommendation_id",
@@ -292,6 +344,7 @@ export async function GET(request: Request) {
       importedCampaignIds,
     );
 
+    previewStep = "Loading recommendation actions";
     const recommendationActions = await fetchAllRows<ActionRow>(
       "ai_actions",
       "id, ad_account_id, campaign_id, recommendation_id",
@@ -299,6 +352,7 @@ export async function GET(request: Request) {
       recommendationIds,
     );
 
+    previewStep = "Loading account actions";
     const accountActions = isAllScope
       ? await fetchAllRows<ActionRow>(
           "ai_actions",
@@ -316,6 +370,7 @@ export async function GET(request: Request) {
 
     const actionIds = actions.map((item) => item.id);
 
+    previewStep = "Loading approval requests";
     const approvals = await fetchAllRows<IdRow>(
       "approval_requests",
       "id",
@@ -325,6 +380,7 @@ export async function GET(request: Request) {
 
     // Audit records can be linked directly to a campaign, directly
     // to an account, or indirectly through an affected AI action.
+    previewStep = "Loading campaign audit logs";
     const campaignAuditLogs = await fetchAllRows<IdRow>(
       "audit_logs",
       "id",
@@ -332,6 +388,7 @@ export async function GET(request: Request) {
       importedCampaignIds,
     );
 
+    previewStep = "Loading account audit logs";
     const accountAuditLogs = isAllScope
       ? await fetchAllRows<IdRow>(
           "audit_logs",
@@ -341,13 +398,13 @@ export async function GET(request: Request) {
         )
       : [];
 
+    previewStep = "Loading action audit logs";
     const actionAuditLogs = await fetchAllRows<IdRow>(
       "audit_logs",
       "id",
       "action_id",
       actionIds,
     );
-
     const auditLogs = uniqueById([
       ...campaignAuditLogs,
       ...accountAuditLogs,
@@ -512,8 +569,12 @@ export async function GET(request: Request) {
         },
       },
     );
-  } catch (error: unknown) {
-    console.error("Google Ads deletion preview error:", error);
+  } catch (error: unknown) {console.error("Google Ads deletion preview failed at:", previewStep, {
+  error,
+  errorJson: JSON.stringify(error),
+  errorName: error instanceof Error ? error.name : undefined,
+  errorStack: error instanceof Error ? error.stack : undefined,
+});
 
     const message =
       error instanceof Error ? error.message : "";

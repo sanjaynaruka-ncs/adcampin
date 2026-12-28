@@ -13,7 +13,9 @@ type DeletionEvent = {
 
 type DeletionRequest = {
   id: string;
+  request_reference: string;
   organization_id: string;
+  requester_email?: string | null;
   requested_by?: string | null;
   requested_scope: string;
   status: string;
@@ -181,28 +183,84 @@ export default function GoogleAdsDeletionAdmin() {
     }
   };
 
-    const updateRequestStatus = async (
-    item: DeletionRequest,
-    nextStatus: "verified" | "processing" | "rejected",
-  ) => {
-    const actionLabels: Record<string, string> = {
-      verified: "verify this customer deletion request",
-      processing: "move this request to Processing",
-      rejected: "reject this customer deletion request",
-    };
-
+    const startDeletionReview = async (item: DeletionRequest) => {
     const confirmed = window.confirm(
-      `Are you sure you want to ${actionLabels[nextStatus]}?\n\nRequest ID: ${item.id}\n\nThis action will NOT delete customer data.`,
+      `Prepare deletion for this customer request?\n\nRequest ID: ${item.request_reference}\nCustomer: ${item.requester_email || "Email unavailable"}\nScope: ${formatLabel(item.requested_scope)}\n\nThe system will calculate the deletion impact. No data will be deleted yet.`,
     );
 
     if (!confirmed) return;
+
+    setStatusUpdatingId(item.id);
+    setStatusMessages((current) => ({
+      ...current,
+      [item.id]: "",
+    }));
+
+    try {
+      const response = await fetch(
+        "/api/admin/google-ads-deletion-requests",
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requestId: item.id,
+            status: "processing",
+            adminNotes: item.admin_notes ?? "",
+          }),
+        },
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.error || "Unable to prepare deletion.",
+        );
+      }
+
+      setStatusMessages((current) => ({
+        ...current,
+        [item.id]: "Preparing deletion impact summary. No customer data has been deleted.",
+      }));
+
+      await loadRequests();
+      await loadImpactPreview(item.id);
+    } catch (err: unknown) {
+      setStatusMessages((current) => ({
+        ...current,
+        [item.id]:
+          err instanceof Error
+            ? `ERROR: ${err.message}`
+            : "ERROR: Unable to prepare deletion.",
+      }));
+    } finally {
+      setStatusUpdatingId("");
+    }
+  };
+
+  const updateRequestStatus = async (
+    item: DeletionRequest,
+    nextStatus: "verified" | "rejected",
+  ) => {
+    const actionLabel =
+      nextStatus === "verified"
+        ? "verify this customer deletion request"
+        : "reject this customer deletion request";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${actionLabel}?\n\nRequest ID: ${item.request_reference}\nCustomer: ${item.requester_email || "Email unavailable"}\n\nNo customer data will be deleted.`,
+    );
+
+    if (!confirmed) return false;
 
     const adminNotes = window.prompt(
       "Optional admin note for the audit history:",
       item.admin_notes ?? "",
     );
 
-    if (adminNotes === null) return;
+    if (adminNotes === null) return false;
 
     setStatusUpdatingId(item.id);
     setStatusMessages((current) => ({
@@ -246,6 +304,7 @@ export default function GoogleAdsDeletionAdmin() {
       }));
 
       await loadRequests();
+      return true;
     } catch (err: unknown) {
       setStatusMessages((current) => ({
         ...current,
@@ -254,6 +313,8 @@ export default function GoogleAdsDeletionAdmin() {
             ? `ERROR: ${err.message}`
             : "ERROR: Unable to update request status.",
       }));
+
+      return false;
     } finally {
       setStatusUpdatingId("");
     }
@@ -284,7 +345,7 @@ export default function GoogleAdsDeletionAdmin() {
         : "";
 
     const confirmed = window.confirm(
-      `You are about to permanently process this verified Google Ads deletion request.\n\nScope: ${formatLabel(item.requested_scope)}\n\nImpact preview:\n${inventorySummary}${campaignWarning}\n\nThis action cannot be undone. Continue?`,
+      `You are about to permanently process this verified Google Ads deletion request.\n\nRequest ID: ${item.request_reference}\nCustomer: ${item.requester_email || "Email unavailable"}\nScope: ${formatLabel(item.requested_scope)}\n\nImpact preview:\n${inventorySummary}${campaignWarning}\n\nThis action cannot be undone. Continue?`,
     );
 
     if (!confirmed) return;
@@ -451,16 +512,16 @@ export default function GoogleAdsDeletionAdmin() {
               <div key={item.id} className="space-y-4 p-5">
                 <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
                   <div className="min-w-0">
-                    <p className="break-all font-mono text-xs text-slate-500 dark:text-slate-400">
-                      Request ID: {item.id}
+                    <p className="font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">
+                      Request ID: {item.request_reference}
                     </p>
 
                     <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
                       {formatLabel(item.requested_scope)}
                     </p>
 
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Organization: {item.organization_id}
+                    <p className="mt-1 break-all text-xs text-slate-500 dark:text-slate-400">
+                      Customer: {item.requester_email || "Email unavailable"}
                     </p>
 
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -489,13 +550,6 @@ export default function GoogleAdsDeletionAdmin() {
                   <div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-800 dark:bg-blue-500/10 dark:text-blue-300">
                     <span className="font-semibold">Admin notes: </span>
                     {item.admin_notes}
-                  </div>
-                ) : null}
-
-                {item.request_notes ? (
-                  <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 dark:bg-white/5 dark:text-slate-300">
-                    <span className="font-semibold">Customer note: </span>
-                    {item.request_notes}
                   </div>
                 ) : null}
 
@@ -528,31 +582,16 @@ export default function GoogleAdsDeletionAdmin() {
                 )}
 
                 {item.status === "verified" && (
-                  <div className="flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void updateRequestStatus(item, "processing")
-                      }
-                      disabled={statusUpdatingId === item.id}
-                      className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {statusUpdatingId === item.id
-                        ? "Updating..."
-                        : "Move to Processing"}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void updateRequestStatus(item, "rejected")
-                      }
-                      disabled={statusUpdatingId === item.id}
-                      className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Reject Request
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void startDeletionReview(item)}
+                    disabled={statusUpdatingId === item.id}
+                    className="rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {statusUpdatingId === item.id
+                      ? "Preparing deletion..."
+                      : "Delete Requested Data"}
+                  </button>
                 )}
 
                 {statusMessages[item.id] ? (
@@ -600,18 +639,18 @@ export default function GoogleAdsDeletionAdmin() {
                 {(item.status === "verified" ||
                   item.status === "processing") && (
                   <div className="space-y-3">
-                    <button
-                      type="button"
-                      onClick={() => void loadImpactPreview(item.id)}
-                      disabled={previewLoadingId === item.id}
-                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {previewLoadingId === item.id
-                        ? "Calculating preview..."
-                        : previews[item.id]
-                          ? "Refresh impact preview"
-                          : "Calculate impact preview"}
-                    </button>
+                    {!previews[item.id] && (
+                      <button
+                        type="button"
+                        onClick={() => void loadImpactPreview(item.id)}
+                        disabled={previewLoadingId === item.id}
+                        className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                      >
+                        {previewLoadingId === item.id
+                          ? "Preparing deletion summary..."
+                          : "Retry deletion summary"}
+                      </button>
+                    )}
 
                     {previewErrors[item.id] ? (
                       <p className="text-sm text-red-600 dark:text-red-400">
@@ -699,7 +738,7 @@ export default function GoogleAdsDeletionAdmin() {
                         >
                           {processingRequestId === item.id
                             ? "Processing deletion..."
-                            : "Process verified deletion"}
+                            : "Confirm Permanent Deletion"}
                         </button>
                       ) : null}
 
@@ -712,10 +751,9 @@ export default function GoogleAdsDeletionAdmin() {
                   )}
 
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
-                  Deletion is available only for verified requests moved
-                  to Processing. Review the impact preview carefully.
-                  Processing requires an explicit confirmation and is
-                  permanent.
+                  Permanent deletion requires a successful impact summary
+                  and your explicit final confirmation. Preserved data
+                  will not be deleted.
                 </div>
               </div>
             ))}

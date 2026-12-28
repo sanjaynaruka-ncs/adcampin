@@ -51,6 +51,7 @@ export async function GET(request: Request) {
       .from("google_ads_data_deletion_requests")
       .select(`
         id,
+        request_reference,
         organization_id,
         requested_by,
         requester_email,
@@ -287,6 +288,7 @@ const updateData: Record<string, string | null> = {
         .eq("status", currentStatus)
         .select(`
           id,
+          request_reference,
           organization_id,
           requester_email,
           requested_scope,
