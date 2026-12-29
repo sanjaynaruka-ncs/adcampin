@@ -36,6 +36,11 @@ export async function requireAdmin() {
     throw new Error("Forbidden");
   }
 
+  // The primary administrator is exempt from IP restrictions.
+  // Google authentication and the configured admin email check above
+  // are still mandatory.
+  const isPrimaryAdmin = userEmail === "adcampindia@gmail.com";
+
   const requestHeaders = await headers();
   const host = requestHeaders.get("host") || "";
 
@@ -47,10 +52,9 @@ export async function requireAdmin() {
       host.startsWith("[::1]:")
     );
 
-  if (!isLocalDevelopment) {
+  if (!isLocalDevelopment && !isPrimaryAdmin) {
     const forwardedFor = requestHeaders.get("x-forwarded-for");
     const realIp = requestHeaders.get("x-real-ip");
-
     const clientIp =
       forwardedFor?.split(",")[0]?.trim() || realIp?.trim();
 
