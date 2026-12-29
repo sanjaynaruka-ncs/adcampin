@@ -387,12 +387,9 @@ export async function GET(request: Request) {
           "Configuration verification checks eligible conversion goals and actions. Tag activity and recorded conversions are reported separately; configuration verification alone does not prove that website events are currently firing.",
     });
   } catch (error) {
-    console.error(
-      "Google Ads conversion readiness check failed:",
-      error instanceof Error
-        ? { name: error.name, message: error.message, stack: error.stack }
-        : JSON.stringify(error),
-    );
+    console.error("Google Ads conversion readiness check failed.", {
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
 
     return NextResponse.json(
       {

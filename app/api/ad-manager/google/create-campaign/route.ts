@@ -746,10 +746,10 @@ if (
       connection = await getGoogleAdsConnection({
         organizationId,
         connectionId: adAccount.platform_connection_id,
+      });    } catch (error) {
+      console.error("Google Ads connection lookup failed.", {
+        errorType: error instanceof Error ? error.name : "UnknownError",
       });
-    } catch (error) {
-      console.error("Google Ads connection lookup failed:", error);
-
       return NextResponse.json(
         {
           success: false,
@@ -1853,9 +1853,9 @@ if (!biddingResult.valid || !biddingResult.configuration) {
           error: existingOperationError,
         } = await supabaseAdmin
           .from("google_ads_campaign_operations")
-            .select(
-              "id, organization_id, user_id, status, ad_account_id, customer_id, campaign_resource_name, budget_resource_name, reconciliation_required, metadata, error_message",
-            )
+          .select(
+            "id, organization_id, user_id, status, ad_account_id, customer_id, campaign_resource_name, budget_resource_name, reconciliation_required, metadata, error_message, google_ads_http_status",
+          )
           .eq("idempotency_key", idempotencyKey)
           .eq("organization_id", organizationId)
           .eq("ad_account_id", adAccount.id)
@@ -4345,9 +4345,7 @@ const confirmedGoogleRejection =
         : "failed";
 
       const errorMessage =
-        error instanceof Error
-          ? error.message
-          : "Failed to create the Google Ads campaign.";
+        "Google Ads campaign creation failed. Check the operation status for details.";
 
       try {
         const { error: trackingError } = await supabaseAdmin
@@ -4357,6 +4355,10 @@ const confirmedGoogleRejection =
             budget_resource_name: budgetResourceNameForOperation,
             campaign_resource_name: campaignResourceNameForOperation,
             google_ads_request_id: googleError.requestId ?? null,
+            google_ads_http_status:
+              typeof googleError.status === "number"
+                ? googleError.status
+                : null,
             error_message: errorMessage,
             reconciliation_required: requiresReconciliation,
             metadata: {
@@ -4482,8 +4484,8 @@ const confirmedGoogleRejection =
 
     if (budgetError) {
       console.error("Google Ads minimum budget error:", {
-        googleAdsErrors: googleError.googleAdsErrors,
-        requestId: googleError.requestId,
+        httpStatus: googleError.status ?? null,
+        requestId: googleError.requestId ?? null,
         minimumDailyBudget,
       });
 
@@ -4504,12 +4506,16 @@ const confirmedGoogleRejection =
 
     console.error(
       "[create-campaign] Unexpected error before reconciliation response:",
-      error,
+      {
+        httpStatus: googleError.status ?? null,
+        requestId: googleError.requestId ?? null,
+        campaignOperationId,
+      },
     );
 
     console.error("Google Ads campaign creation failed:", {
-      error,
-      requestId: googleError.requestId,
+      httpStatus: googleError.status ?? null,
+      requestId: googleError.requestId ?? null,
       campaignOperationId,
       budgetMutationStarted,
       campaignMutationStarted,
@@ -4524,9 +4530,7 @@ const confirmedGoogleRejection =
             : "CAMPAIGN_CREATION_FAILED"
           : "CAMPAIGN_CREATION_FAILED",
         error:
-          error instanceof Error
-            ? error.message
-            : "Failed to create the Google Ads campaign.",
+          "Google Ads campaign creation failed. Check the operation status for details.",
         ...(insufficientFundsError
           ? {
               userMessage:

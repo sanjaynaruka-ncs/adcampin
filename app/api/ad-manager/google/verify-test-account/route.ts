@@ -189,16 +189,15 @@ export async function GET(request: Request) {
         : "Google Ads confirmed this is not a test account. Campaign testing is blocked.",
     });
   } catch (error) {
-    console.error("[Google Ads Test Account Verification]", error);
+    console.error("[Google Ads Test Account Verification] Failed.", {
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
 
     return NextResponse.json(
       {
         success: false,
         code: "GOOGLE_ADS_VERIFICATION_ERROR",
-        error:
-          error instanceof Error
-            ? error.message
-            : "Google Ads account verification failed.",
+        error: "Google Ads account verification failed. Please try again.",
       },
       { status: 500 },
     );

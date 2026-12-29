@@ -25,14 +25,8 @@ function isValidCustomerId(value: string): boolean {
   return /^\d{10}$/.test(normalizeCustomerId(value));
 }
 
-function sanitizeError(error: unknown): string {
-  const message =
-    error instanceof Error ? error.message : "Google Ads video upload failed.";
-
-  return message
-    .replace(/Bearer\s+\S+/gi, "Bearer [REDACTED]")
-    .replace(/refresh_token[=:]\s*\S+/gi, "refresh_token=[REDACTED]")
-    .slice(0, 1000);
+function sanitizeError(_error: unknown): string {
+  return "Google Ads video upload failed. Please check the upload status before retrying.";
 }
 
 export async function POST(request: Request) {
@@ -269,8 +263,8 @@ export async function POST(request: Request) {
         organizationId: membership.organization_id,
         connectionId: adAccount.platform_connection_id,
       });
-    } catch (error) {
-      console.error("Google Ads connection lookup failed:", error);
+    } catch {
+      console.error("Google Ads connection lookup failed.");
 
       return NextResponse.json(
         {
@@ -511,7 +505,10 @@ export async function POST(request: Request) {
       { status: 200 },
     );
   } catch (error) {
-    console.error("Video upload to Google Ads failed:", error);
+    console.error("Video upload to Google Ads failed.", {
+      errorType: error instanceof Error ? error.name : "UnknownError",
+      assetRecordId,
+    });
 
     if (supabase && assetRecordId && organizationId) {
       const errorMessage = sanitizeError(error);

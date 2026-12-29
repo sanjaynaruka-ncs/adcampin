@@ -49,7 +49,8 @@ export async function getGoogleAdsAccessToken(
 }
 
 /**
- * Structured Google Ads error information preserved for API routes.
+ * Structured Google Ads error information preserved in memory for
+ * internal error classification. Raw error details are never logged.
  */
 type GoogleAdsErrorItem = {
   errorCode?: Record<string, unknown> | null;
@@ -119,12 +120,10 @@ export function buildGoogleAdsHeaders(
   headers.set("Content-Type", "application/json");
 
   const loginCustomerId = explicitLoginCustomerId?.trim() || null;
+
   if (process.env.NODE_ENV === "development") {
     console.info("[Google Ads Manager Header Diagnostic]", {
       configured: Boolean(loginCustomerId),
-      loginCustomerId: loginCustomerId
-        ? normalizeCustomerId(loginCustomerId)
-        : null,
       source: loginCustomerId ? "account" : "none",
     });
   }
@@ -141,7 +140,6 @@ export function buildGoogleAdsHeaders(
   return headers;
 }
 
-
 export async function googleAdsRequest<T>(
   refreshToken: string,
   customerId: string,
@@ -155,7 +153,6 @@ export async function googleAdsRequest<T>(
     throw new Error("Google Ads customer ID is missing.");
   }
 
-  // Accept paths with or without leading slashes.
   const cleanPath = path.trim().replace(/^\/+/, "");
 
   if (!cleanPath) {
@@ -174,21 +171,18 @@ export async function googleAdsRequest<T>(
     }
 
     let verifiedAccount;
+
     try {
       const { verifyGoogleAdsAccount } = await import("./account-verification");
+
       verifiedAccount = await verifyGoogleAdsAccount(
         refreshToken,
         cleanCustomerId,
         loginCustomerId,
       );
-    } catch (verificationError) {
-      const reason =
-        verificationError instanceof Error
-          ? verificationError.message
-          : "Account verification failed.";
-
+    } catch {
       throw new Error(
-        `Google Ads mutation blocked: account verification failed. ${reason}`,
+        "Google Ads mutation blocked: account verification failed.",
       );
     }
 
@@ -204,13 +198,13 @@ export async function googleAdsRequest<T>(
   }
 
   const accessToken = await getGoogleAdsAccessToken(refreshToken);
+
   const headers = buildGoogleAdsHeaders(
     accessToken,
     requestOptions.headers,
     loginCustomerId,
   );
 
-  // Construct a plain REST URL without Markdown formatting.
   const url =
     `${GOOGLE_ADS_API_BASE_URL}/customers/${cleanCustomerId}/${cleanPath}`;
 
@@ -226,7 +220,7 @@ export async function googleAdsRequest<T>(
   try {
     data = body ? JSON.parse(body) : null;
   } catch {
-    data = body;
+    data = null;
   }
 
   if (!response.ok) {
@@ -245,20 +239,7 @@ export async function googleAdsRequest<T>(
       ? (errorData.details as GoogleAdsErrorDetail[])
       : [];
 
-    console.error("[AD CAMPIN DEBUG] RAW GOOGLE ADS ERROR", {
-      status: response.status,
-      errorData,
-      details,
-    });
-
     const googleAdsErrors = extractGoogleAdsErrors(details);
-
-    console.error(
-      "[AD CAMPIN DEBUG] EXTRACTED GOOGLE ADS ERRORS",
-      {
-        googleAdsErrors,
-      },
-    );
 
     const requestId =
       details.find(
@@ -270,25 +251,11 @@ export async function googleAdsRequest<T>(
       response.headers.get("request-id") ??
       null;
 
-    const message =
-      typeof errorData?.message === "string"
-        ? errorData.message
-        : `Google Ads API request failed with HTTP ${response.status}.`;
-
     const apiError = new Error(
-      [
-        message,
-        `HTTP ${response.status}`,
-        googleAdsErrors.length
-          ? `Google Ads errors: ${JSON.stringify(googleAdsErrors)}`
-          : `Raw Google Ads response: ${JSON.stringify(data)}`,
-        requestId ? `Request ID: ${requestId}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | "),
+      `Google Ads API request failed with HTTP ${response.status}.`,
     ) as GoogleAdsRequestError;
 
-    // Preserve diagnostics for existing campaign-creation API routes.
+    // Preserve structured diagnostics in memory for existing API routes.
     apiError.googleAdsErrors = googleAdsErrors;
     apiError.requestId = requestId;
     apiError.status = response.status;
@@ -339,8 +306,7 @@ export async function listAccessibleGoogleAdsCustomers(
 
   if (!response.ok) {
     throw new Error(
-      data.error?.message ??
-        `Google Ads account discovery failed with HTTP ${response.status}.`,
+      `Google Ads account discovery failed with HTTP ${response.status}.`,
     );
   }
 
@@ -359,7 +325,12 @@ export async function googleAdsServiceRequest<T>(
   }
 
   const accessToken = await getGoogleAdsAccessToken(refreshToken);
-  const headers = buildGoogleAdsHeaders(accessToken, options.headers);
+
+  const headers = buildGoogleAdsHeaders(
+    accessToken,
+    options.headers,
+  );
+
   const url = `${GOOGLE_ADS_API_BASE_URL}/${cleanPath}`;
 
   const response = await fetch(url, {
@@ -380,19 +351,8 @@ export async function googleAdsServiceRequest<T>(
   }
 
   if (!response.ok) {
-    const errorData =
-      typeof data === "object" &&
-      data !== null &&
-      "error" in data &&
-      typeof data.error === "object" &&
-      data.error !== null
-        ? (data.error as Record<string, unknown>)
-        : null;
-
     throw new Error(
-      typeof errorData?.message === "string"
-        ? `Google Ads service request failed: ${errorData.message} (HTTP ${response.status}).`
-        : `Google Ads service request failed with HTTP ${response.status}.`,
+      `Google Ads service request failed with HTTP ${response.status}.`,
     );
   }
 

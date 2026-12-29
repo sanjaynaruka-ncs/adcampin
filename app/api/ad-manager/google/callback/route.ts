@@ -166,6 +166,14 @@ export async function GET(request: NextRequest) {
           .single();
 
       if (updateError || !savedConnection) {
+        console.error("[Google Ads OAuth] Connection update failed.", {
+          code: updateError?.code ?? null,
+          message: updateError?.message ?? null,
+          details: updateError?.details ?? null,
+          hint: updateError?.hint ?? null,
+          returnedRow: Boolean(savedConnection),
+        });
+
         throw new Error("Failed to update the Google Ads connection.");
       }
 

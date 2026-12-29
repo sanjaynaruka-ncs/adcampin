@@ -115,10 +115,8 @@ export async function uploadYouTubeVideoToGoogleAds(
   });
 
   if (!startResponse.ok) {
-    const errorBody = await readResponseBody(startResponse);
-
     throw new Error(
-      `Google video upload session creation failed (${startResponse.status}): ${errorBody}`,
+      `Google video upload session creation failed (HTTP ${startResponse.status}).`,
     );
   }
 
@@ -149,7 +147,7 @@ export async function uploadYouTubeVideoToGoogleAds(
 
   if (!uploadResponse.ok) {
     throw new Error(
-      `Google video binary upload failed (${uploadResponse.status}): ${uploadBody}`,
+      `Google video binary upload failed (HTTP ${uploadResponse.status}).`,
     );
   }
 

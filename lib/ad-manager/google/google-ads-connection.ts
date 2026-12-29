@@ -20,7 +20,7 @@ export async function assertGoogleAdsAccessNotSuspended(
     .from("google_ads_data_deletion_requests")
     .select("id")
     .eq("organization_id", organizationId)
-    .in("status", ["verified", "processing"])
+    .eq("status", "processing")
     .limit(1)
     .maybeSingle();
 

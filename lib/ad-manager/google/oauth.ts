@@ -26,8 +26,7 @@ export function getGoogleAdsAuthorizationUrl(state: string) {
     scope: [
       "https://www.googleapis.com/auth/adwords",
       "openid",
-      "email",
-      "profile",
+      "https://www.googleapis.com/auth/userinfo.email",
     ],
   });
 }
