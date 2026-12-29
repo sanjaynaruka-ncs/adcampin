@@ -254,7 +254,7 @@ export async function PATCH(request: Request) {
       (currentStatus === "pending_verification" &&
         (nextStatus === "verified" || nextStatus === "rejected")) ||
       (currentStatus === "verified" &&
-        (nextStatus === "processing" || nextStatus === "rejected"));
+        nextStatus === "rejected");
 
     if (!validTransition) {
       return NextResponse.json(

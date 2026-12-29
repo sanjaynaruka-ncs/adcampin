@@ -41,6 +41,8 @@ type ImpactItem = {
 type ImpactPreview = {
   success: boolean;
   previewOnly: boolean;
+  previewId: string;
+  expiresAt: string;
   deletionRequest: {
     id: string;
     requestedScope: string;
@@ -144,6 +146,13 @@ export default function GoogleAdsDeletionAdmin() {
   const loadImpactPreview = async (requestId: string) => {
     setPreviewLoadingId(requestId);
 
+    // Invalidate any previously generated authorization.
+    setPreviews((current) => {
+      const next = { ...current };
+      delete next[requestId];
+      return next;
+    });
+
     setPreviewErrors((current) => ({
       ...current,
       [requestId]: "",
@@ -151,19 +160,34 @@ export default function GoogleAdsDeletionAdmin() {
 
     try {
       const response = await fetch(
-        `/api/admin/google-ads-deletion-preview?requestId=${encodeURIComponent(requestId)}`,
+        "/api/admin/google-ads-deletion-preview",
         {
-          method: "GET",
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
           cache: "no-store",
+          body: JSON.stringify({ requestId }),
         },
       );
 
       const result = (await response.json()) as ImpactPreview;
 
-      if (!response.ok) {
+      if (
+        !response.ok ||
+        !result.success ||
+        !result.previewOnly ||
+        !result.previewId ||
+        !result.expiresAt ||
+        !Array.isArray(result.inventory)
+      ) {
         throw new Error(
-          result.error || "Unable to calculate impact preview.",
+          result.error || "Unable to generate a valid deletion preview.",
         );
+      }
+
+      if (new Date(result.expiresAt).getTime() <= Date.now()) {
+        throw new Error("The generated preview authorization has expired.");
       }
 
       setPreviews((current) => ({
@@ -183,61 +207,15 @@ export default function GoogleAdsDeletionAdmin() {
     }
   };
 
-    const startDeletionReview = async (item: DeletionRequest) => {
-    const confirmed = window.confirm(
-      `Prepare deletion for this customer request?\n\nRequest ID: ${item.request_reference}\nCustomer: ${item.requester_email || "Email unavailable"}\nScope: ${formatLabel(item.requested_scope)}\n\nThe system will calculate the deletion impact. No data will be deleted yet.`,
-    );
+  const startDeletionReview = async (item: DeletionRequest) => {
+    if (item.status !== "verified") return;
 
-    if (!confirmed) return;
-
-    setStatusUpdatingId(item.id);
     setStatusMessages((current) => ({
       ...current,
       [item.id]: "",
     }));
 
-    try {
-      const response = await fetch(
-        "/api/admin/google-ads-deletion-requests",
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            requestId: item.id,
-            status: "processing",
-            adminNotes: item.admin_notes ?? "",
-          }),
-        },
-      );
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.error || "Unable to prepare deletion.",
-        );
-      }
-
-      setStatusMessages((current) => ({
-        ...current,
-        [item.id]: "Preparing deletion impact summary. No customer data has been deleted.",
-      }));
-
-      await loadRequests();
-      await loadImpactPreview(item.id);
-    } catch (err: unknown) {
-      setStatusMessages((current) => ({
-        ...current,
-        [item.id]:
-          err instanceof Error
-            ? `ERROR: ${err.message}`
-            : "ERROR: Unable to prepare deletion.",
-      }));
-    } finally {
-      setStatusUpdatingId("");
-    }
+    await loadImpactPreview(item.id);
   };
 
   const updateRequestStatus = async (
@@ -320,15 +298,23 @@ export default function GoogleAdsDeletionAdmin() {
     }
   };
 
-    const processDeletion = async (item: DeletionRequest) => {
+
+  const processDeletion = async (item: DeletionRequest) => {
     const preview = previews[item.id];
 
     if (
-      item.status !== "processing" ||
+      item.status !== "verified" ||
       !preview ||
       !preview.success ||
-      !preview.previewOnly
+      !preview.previewOnly ||
+      !preview.previewId ||
+      !preview.expiresAt ||
+      new Date(preview.expiresAt).getTime() <= Date.now()
     ) {
+      setProcessResults((current) => ({
+        ...current,
+        [item.id]: "ERROR: A valid, unexpired preview authorization is required. Generate a new preview.",
+      }));
       return;
     }
 
@@ -361,8 +347,14 @@ export default function GoogleAdsDeletionAdmin() {
         "/api/admin/google-ads-deletion-process",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ requestId: item.id }),
+          headers: {
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+          body: JSON.stringify({
+            requestId: item.id,
+            previewId: preview.previewId,
+          }),
         },
       );
 
@@ -727,9 +719,14 @@ export default function GoogleAdsDeletionAdmin() {
                       </div>
                       ) : null}
 
-                      {item.status === "processing" &&
-                      previews[item.id]?.success &&
-                      previews[item.id]?.previewOnly ? (
+                      {item.status === "verified" &&
+                        previews[item.id]?.success &&
+                        previews[item.id]?.previewOnly &&
+                        Boolean(previews[item.id]?.previewId) &&
+                        Boolean(previews[item.id]?.expiresAt) &&
+                        new Date(
+                          previews[item.id].expiresAt,
+                        ).getTime() > Date.now() ? (
                         <button
                           type="button"
                           onClick={() => void processDeletion(item)}

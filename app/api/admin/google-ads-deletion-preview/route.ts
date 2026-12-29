@@ -59,6 +59,31 @@ async function fetchAllRows<T>(
   return rows;
 }
 
+async function fetchAllGoogleAdsAccounts(
+  organizationId: string,
+): Promise<AccountRow[]> {
+  const rows: AccountRow[] = [];
+  const pageSize = 1000;
+
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabaseAdmin
+      .from("ad_accounts")
+      .select("id, platform_connection_id")
+      .eq("organization_id", organizationId)
+      .eq("platform", "google_ads")
+      .range(offset, offset + pageSize - 1);
+
+    if (error) throw error;
+
+    const page = (data ?? []) as AccountRow[];
+    rows.push(...page);
+
+    if (page.length < pageSize) break;
+  }
+
+  return rows;
+}
+
 async function countRows(
   table: string,
   column: string,
@@ -100,26 +125,10 @@ function scopeClassification(
   return inScope ? classification : "not_in_scope";
 }
 
-export async function GET(request: Request) {
-  let previewStep = "Admin authorization";
+async function buildDeletionPreview(requestId: string) {
+  let previewStep = "Reading deletion request";
 
   try {
-    await requireAdmin();
-
-    previewStep = "Reading deletion request";
-
-    const requestId = new URL(request.url).searchParams.get("requestId");
-
-    if (!requestId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "A deletion request ID is required.",
-        },
-        { status: 400 },
-      );
-    }
-
     const { data: deletionRequest, error: requestError } =
       await supabaseAdmin
         .from("google_ads_data_deletion_requests")
@@ -141,15 +150,11 @@ export async function GET(request: Request) {
       );
     }
 
-    if (
-      deletionRequest.status !== "verified" &&
-      deletionRequest.status !== "processing"
-    ) {
+    if (deletionRequest.status !== "verified") {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Impact preview is available only for verified or processing requests.",
+          error: "Impact preview is available only for verified requests.",
         },
         { status: 409 },
       );
@@ -183,16 +188,9 @@ export async function GET(request: Request) {
     const organizationId = deletionRequest.organization_id;
 
     previewStep = "Loading Google Ads accounts";
-    const { data: accounts, error: accountsError } =
-      await supabaseAdmin
-        .from("ad_accounts")
-        .select("id, platform_connection_id")
-        .eq("organization_id", organizationId)
-        .eq("platform", "google_ads");
+    const accountRows =
+      await fetchAllGoogleAdsAccounts(organizationId);
 
-    if (accountsError) throw accountsError;
-
-    const accountRows = (accounts ?? []) as AccountRow[];
     const accountIds = accountRows.map((item) => item.id);
 
     previewStep = "Counting Google Ads connections";
@@ -263,6 +261,15 @@ export async function GET(request: Request) {
       "ad_account_id",
       accountIds,
     );
+
+    previewStep = "Counting sync jobs";
+    const syncJobsCount = isCampaignScope
+      ? await countRows(
+          "sync_jobs",
+          "ad_account_id",
+          accountIds,
+        )
+      : 0;
 
         const videoAssetProbe = await supabaseAdmin
       .from("google_ads_video_assets")
@@ -499,6 +506,15 @@ export async function GET(request: Request) {
             ),
           },
           {
+            key: "sync_jobs",
+            label: "Google Ads sync jobs",
+            count: syncJobsCount,
+            classification: scopeClassification(
+              isCampaignScope,
+              "scrub_preserve",
+            ),
+          },
+          {
             key: "google_ads_video_assets",
             label: "Google Ads video-asset associations",
             count: videoAssetsCount,
@@ -605,3 +621,235 @@ export async function GET(request: Request) {
     );
   }
 }
+export async function GET(request: Request) {
+  try {
+    await requireAdmin();
+
+    const requestId = new URL(request.url).searchParams.get("requestId");
+
+    if (!requestId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A deletion request ID is required.",
+        },
+        { status: 400 },
+      );
+    }
+
+    return await buildDeletionPreview(requestId);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "";
+
+    if (message === "Unauthorized") {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    if (
+      message === "Forbidden" ||
+      message === "IP address not allowed"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden" },
+        { status: 403 },
+      );
+    }
+
+    console.error("[Google Ads deletion preview GET]", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Unable to calculate the deletion impact preview.",
+      },
+      { status: 500 },
+    );
+  }
+}
+export async function POST(request: Request) {
+  try {
+    const { user } = await requireAdmin();
+
+    let body: { requestId?: unknown };
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, error: "Invalid request body." },
+        { status: 400 },
+      );
+    }
+
+    if (
+      typeof body.requestId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        body.requestId,
+      )
+    ) {
+      return NextResponse.json(
+        { success: false, error: "A valid deletion request ID is required." },
+        { status: 400 },
+      );
+    }
+
+    const requestId = body.requestId;
+
+    // Reuse the server-side calculation directly.
+    // No inventory supplied by the browser is trusted.
+    const previewResponse = await buildDeletionPreview(requestId);
+
+    const previewPayload = (await previewResponse.json()) as {
+      success?: boolean;
+      error?: string;
+      deletionRequest?: {
+        id?: string;
+        requestedScope?: string;
+        status?: string;
+      };
+      inventory?: unknown[];
+      safeguards?: string[];
+    };
+
+    if (!previewResponse.ok || !previewPayload.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            previewPayload.error ??
+            "Unable to calculate the deletion impact preview.",
+        },
+        {
+          status: previewResponse.status,
+          headers: { "Cache-Control": "no-store, private" },
+        },
+      );
+    }
+
+    if (
+      !Array.isArray(previewPayload.inventory) ||
+      previewPayload.deletionRequest?.id !== requestId
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Invalid server preview result." },
+        { status: 500 },
+      );
+    }
+
+    // Recheck the stored request after inventory calculation.
+    const { data: deletionRequest, error: requestError } =
+      await supabaseAdmin
+        .from("google_ads_data_deletion_requests")
+        .select("id, organization_id, requested_scope, status")
+        .eq("id", requestId)
+        .maybeSingle();
+
+    if (requestError) throw requestError;
+
+    if (!deletionRequest) {
+      return NextResponse.json(
+        { success: false, error: "Deletion request not found." },
+        { status: 404 },
+      );
+    }
+
+    if (
+      deletionRequest.status !== "verified" ||
+      previewPayload.deletionRequest.requestedScope !==
+        deletionRequest.requested_scope
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "The deletion request changed. Generate a new preview.",
+        },
+        { status: 409 },
+      );
+    }
+
+    // Obtain the canonical inventory and fingerprint from PostgreSQL.
+    const { data: snapshot, error: snapshotError } =
+      await supabaseAdmin.rpc(
+        "google_ads_deletion_inventory_snapshot",
+        {
+          p_request_id: requestId,
+        },
+      );
+
+    if (snapshotError) throw snapshotError;
+
+    if (
+      !snapshot ||
+      !Array.isArray(snapshot.inventory) ||
+      typeof snapshot.fingerprint !== "string" ||
+      !/^[a-f0-9]{32}$/i.test(snapshot.fingerprint)
+    ) {
+      throw new Error("Invalid database inventory snapshot.");
+    }
+
+    // Persist the database-calculated inventory and fingerprint.
+    const { data: authorization, error: insertError } =
+      await supabaseAdmin
+        .from("google_ads_deletion_preview_authorizations")
+        .insert({
+          request_id: deletionRequest.id,
+          organization_id: deletionRequest.organization_id,
+          requested_scope: deletionRequest.requested_scope,
+          inventory: snapshot.inventory,
+          inventory_fingerprint: snapshot.fingerprint,
+          created_by: user.id,
+        })
+        .select("id, expires_at")
+        .single();
+
+    if (insertError) throw insertError;
+
+    return NextResponse.json(
+      {
+        success: true,
+        previewOnly: true,
+        previewId: authorization.id,
+        expiresAt: authorization.expires_at,
+        deletionRequest: previewPayload.deletionRequest,
+        inventory: snapshot.inventory,
+        safeguards: previewPayload.safeguards,
+      },
+      {
+        headers: { "Cache-Control": "no-store, private" },
+      },
+    );
+  } catch (error: unknown) {
+    console.error("[Google Ads deletion preview authorization]", error);
+
+    const message = error instanceof Error ? error.message : "";
+
+    if (message === "Unauthorized") {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized" },
+        { status: 401 },
+      );
+    }
+
+    if (
+      message === "Forbidden" ||
+      message === "IP address not allowed"
+    ) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden" },
+        { status: 403 },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Unable to create preview authorization.",
+      },
+      { status: 500 },
+    );
+  }
+}
+
