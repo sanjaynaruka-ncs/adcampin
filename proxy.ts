@@ -16,13 +16,6 @@ export async function proxy(request: NextRequest) {
 
   let response = NextResponse.next();
 
-  /**
-   * Affiliate referral capture.
-   *
-   * Only approved affiliate codes are accepted.
-   * A valid new click replaces the previous referral cookie.
-   * Ordinary visits and invalid codes never overwrite it.
-   */
   const referralCode =
     host === "www.adcampin.com" ||
     host === "adcampin.com" ||
@@ -108,10 +101,16 @@ export async function proxy(request: NextRequest) {
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
+    {
+      cookieOptions: {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+      },
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
           },
           setAll(cookiesToSet, headers) {
             cookiesToSet.forEach(({ name, value }) => {
