@@ -45,7 +45,7 @@ export const metadata: Metadata = {
 
   openGraph: {
     type: "website",
-    url: "https://www.adcampin.com",
+    url: siteUrl,
     title: "AdCampin — AI Ad Manager",
     description:
       "Analyze, optimize and manage advertising campaigns with an AI-powered Ad Manager.",
@@ -67,6 +67,7 @@ export const metadata: Metadata = {
       "Analyze, optimize and manage advertising campaigns with an AI-powered Ad Manager.",
     images: ["/og-image.jpg"],
   },
+};
 
 /**
  * ============================================================================
