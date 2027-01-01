@@ -69,9 +69,10 @@ export const metadata: Metadata = {
       "Analyze, optimize and manage advertising campaigns with AI.",
     images: [
       {
-        url: "/og-image.png",
+        url: "/og-image.jpg",
         width: 1200,
         height: 630,
+        type: "image/jpeg",
         alt: "AdCampin AI Advertising Platform",
       },
     ],
@@ -82,7 +83,7 @@ export const metadata: Metadata = {
     title: "AdCampin — AI Ad Manager",
     description:
       "Analyze, optimize and manage advertising campaigns with AI.",
-    images: ["/og-image.png"],
+      images: ["/og-image.jpg"],
   },
 
   icons: {
